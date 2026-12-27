@@ -345,10 +345,10 @@ struct Hero: View {
 struct Figure: View {
     let value: String
     let label: String
-    var size: CGFloat = 22
+    var size: CGFloat = 21
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: -2) {
             Text(value).font(.number(size)).foregroundStyle(Color.chalk).lineLimit(1).minimumScaleFactor(0.6)
             Text(label).font(.system(size: 10)).foregroundStyle(Color.chalkMuted).lineLimit(1)
         }
@@ -364,7 +364,7 @@ struct Figures: View {
         VStack(alignment: .leading, spacing: 0) {
             Heading(text: title)
             ForEach(figures.indices, id: \.self) { i in
-                Spacer(minLength: 4)
+                Spacer(minLength: 0)
                 figures[i]
             }
         }
