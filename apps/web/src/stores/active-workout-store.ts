@@ -7,6 +7,7 @@ import { apiDelete, apiGet, apiPost, apiPut, sendFinishedWorkout } from "../lib/
 import { OfflineError, isOffline } from "../lib/offline/connection";
 import { isWaitingFor, newId } from "../lib/offline/waiting";
 import { finishedLocally, workoutFromRoutine } from "../lib/offline/local-workout";
+import type { WorkoutStreak } from "../lib/streak";
 import type {
   Exercise,
   HeartRateSample,
@@ -46,6 +47,8 @@ export interface FinishResult {
   post_id?: string | null;
   post_visibility?: "public" | "friends" | "private" | null;
   hevy?: HevyCrosspostResult;
+  /** Missing without a connection and from a server before 0.58 */
+  streak?: WorkoutStreak | null;
   /** Finished without a connection: the server gets it later. */
   waiting?: boolean;
 }
@@ -80,6 +83,8 @@ interface ActiveWorkoutState {
   pushWearState: () => void;
   startWorkout: (opts?: { routineId?: string; title?: string }) => Promise<Workout>;
   updateMeta: (patch: { title?: string; description?: string }) => void;
+  /** Moves the start so that the clock shows this. */
+  setElapsed: (seconds: number) => void;
   addExercise: (ex: Exercise, defaultRestSeconds?: number) => Promise<void>;
   swapExercise: (exerciseIndex: number, newEx: Exercise) => Promise<void>;
   removeExercise: (exerciseIndex: number) => void;
@@ -100,7 +105,7 @@ interface ActiveWorkoutState {
   clearRestTimer: () => void;
   startFromHistory: (source: Workout) => Promise<Workout>;
   finishWorkout: (
-    opts?: boolean | { updateRoutine?: boolean; isPrivate?: boolean; gym?: string | null; photoUrl?: string | null }
+    opts?: boolean | { updateRoutine?: boolean; isPrivate?: boolean; gym?: string | null; photoUrl?: string | null; durationSeconds?: number }
   ) => Promise<FinishResult>;
   discardWorkout: () => Promise<void>;
   clearLocal: () => void;
@@ -441,6 +446,13 @@ export const useActiveWorkoutStore = create<ActiveWorkoutState>()(
         scheduleServerSync(get, set);
       },
 
+      setElapsed: (seconds) => {
+        const w = get().workout;
+        if (!w) return;
+        set({ workout: { ...w, start_time: new Date(Date.now() - seconds * 1000).toISOString() } });
+        scheduleServerSync(get, set);
+      },
+
       addExercise: async (ex, defaultRestSeconds) => {
         const w = get().workout;
         if (!w) return;
@@ -778,7 +790,7 @@ export const useActiveWorkoutStore = create<ActiveWorkoutState>()(
       },
 
       finishWorkout: async (opts) => {
-        const w = get().workout;
+        let w = get().workout;
         if (!w) throw new Error("No active workout");
         if (syncTimeout) clearTimeout(syncTimeout);
         const updateRoutine = typeof opts === "boolean" ? opts : Boolean(opts?.updateRoutine);
@@ -805,14 +817,17 @@ export const useActiveWorkoutStore = create<ActiveWorkoutState>()(
           }
         }
 
-        const elapsed = Math.max(
-          1,
-          Math.round((Date.now() - new Date(w.start_time).getTime()) / 1000)
-        );
+        const now = Date.now();
+        const ran = Math.max(1, Math.round((now - Date.parse(w.start_time)) / 1000));
+        const elapsed = (typeof opts === "object" ? opts.durationSeconds : undefined) ?? ran;
+        // Shorter: it ended earlier. Longer: it began earlier
+        if (elapsed > ran) w = { ...w, start_time: new Date(now - elapsed * 1000).toISOString() };
+        const endTime = new Date(elapsed < ran ? Date.parse(w.start_time) + elapsed * 1000 : now).toISOString();
         const body = {
           ...serializePayload(w),
           // Lets the server take it even if it never heard of this workout
           started_offline: { start_time: w.start_time, routine_id: w.routine_id },
+          end_time: endTime,
           duration_seconds: elapsed,
           update_routine: updateRoutine,
           ...(isPrivate !== undefined ? { is_private: isPrivate } : {}),
@@ -825,7 +840,7 @@ export const useActiveWorkoutStore = create<ActiveWorkoutState>()(
         const res = await sendFinishedWorkout<FinishResult>(
           w.id,
           body,
-          finishedLocally(w, elapsed, { samples, activeCalories: activeCals, deviceName, gym })
+          finishedLocally(w, elapsed, endTime, { samples, activeCalories: activeCals, deviceName, gym })
         );
         if (isWearSyncSupported()) {
           void notifyWearWorkoutFinished(w.id);

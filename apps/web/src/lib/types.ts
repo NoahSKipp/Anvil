@@ -225,7 +225,7 @@ export interface Workout {
   hevy_sync_status?: "synced" | "failed" | null;
   hevy_sync_error?: string | null;
   hevy_workout_id?: string | null;
-  heart_rate_samples?: HeartRateSample[];
+  heart_rate_samples?: HeartRateSample[] | null;
   exercise_timeline?: ExerciseTimelineSegment[];
   personal_records: PersonalRecord[];
   exercises: WorkoutExercise[];
@@ -520,7 +520,7 @@ export interface SocialPost {
     active_calories_kcal?: number | null;
     wear_device_name?: string | null;
     gym?: string | null;
-    heart_rate_samples?: HeartRateSample[];
+    heart_rate_samples?: HeartRateSample[] | null;
     exercise_timeline?: ExerciseTimelineSegment[];
     exercises: SocialPostExercise[];
   } | null;

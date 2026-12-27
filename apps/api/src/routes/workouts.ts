@@ -28,6 +28,7 @@ import {
   workoutSets,
   workouts,
 } from "../db/schema.js";
+import { workoutStreak } from "../services/year-review.js";
 import { dayStreaks, listBreaks } from "../services/breaks.js";
 import { daySpan, localToday, startOfDay, userTimeZone, userToday, workoutDay, zoneForWorkout } from "../services/local-day.js";
 import {
@@ -1063,9 +1064,9 @@ export const workoutsRoutes: FastifyPluginAsync = async (fastify) => {
       }
 
       const endTime = b.end_time ? new Date(b.end_time) : new Date();
+      const startTime = b.start_time ? new Date(b.start_time) : existing.startTime;
       const durationSeconds =
-        b.duration_seconds ??
-        Math.max(0, Math.round((endTime.getTime() - existing.startTime.getTime()) / 1000));
+        b.duration_seconds ?? Math.max(0, Math.round((endTime.getTime() - startTime.getTime()) / 1000));
 
       const exMap = b.exercises
         ? await resolveWorkoutExerciseIds(db, request.auth.userId, b.exercises)
@@ -1134,6 +1135,7 @@ export const workoutsRoutes: FastifyPluginAsync = async (fastify) => {
           title: b.title?.trim() || existing.title,
           description: b.description !== undefined ? b.description : existing.description,
           status: "completed",
+          startTime,
           endTime,
           durationSeconds,
           totalVolumeKg,
@@ -1196,6 +1198,7 @@ export const workoutsRoutes: FastifyPluginAsync = async (fastify) => {
 
       return reply.send({
         workout: hydrated,
+        streak: await workoutStreak(request.auth.userId, finalRow.id),
         hevy,
         new_prs: newPrs,
         routine_diff_detected: routineDiffDetected,

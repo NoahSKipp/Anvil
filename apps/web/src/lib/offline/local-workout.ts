@@ -42,6 +42,7 @@ export function workoutFromRoutine(id: string, title: string | undefined, routin
 export function finishedLocally(
   w: Workout,
   seconds: number,
+  endTime: string,
   extra: { samples: HeartRateSample[]; activeCalories: number; deviceName: string | null; gym?: string | null }
 ): Workout {
   const done = w.exercises.flatMap((ex) => ex.sets.filter((s) => s.is_completed).map((s) => ({ s, ex })));
@@ -54,7 +55,7 @@ export function finishedLocally(
   return {
     ...w,
     status: "completed",
-    end_time: new Date().toISOString(),
+    end_time: endTime,
     duration_seconds: seconds,
     total_volume_kg: Math.round(volume * 100) / 100,
     total_sets: done.length,

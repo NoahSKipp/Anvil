@@ -17,6 +17,7 @@ import {
 import { ApiError, apiGet } from "../../lib/api";
 import { resolveExerciseMedia } from "../../lib/exercise-media";
 import type { Exercise } from "../../lib/types";
+import { withPassed, type RepRecord } from "../../lib/rep-records";
 import { useAuthStore } from "../../stores/auth-store";
 import { Modal, cn } from "../ui/primitives";
 import { ExerciseDemoPlayer } from "./ExerciseMedia";
@@ -70,6 +71,12 @@ function splitInstructions(text: string): string[] {
   return bySentence.length > 1 ? bySentence : [text];
 }
 
+/** "Dec 24", with the year once it is another one. */
+function shortDate(at: string): string {
+  const d = new Date(at);
+  return d.toLocaleDateString(undefined, d.getFullYear() === new Date().getFullYear() ? { month: "short", day: "numeric" } : { month: "short", year: "numeric" });
+}
+
 export function ExerciseDetailModal({
   exerciseId,
   onClose,
@@ -78,7 +85,7 @@ export function ExerciseDetailModal({
   onClose: () => void;
 }) {
   const unit = useAuthStore((s) => s.user?.weight_unit ?? "kg");
-  const [tab, setTab] = useState<DetailTab>("summary")
+  const [tab, setTab] = useState<DetailTab>("summary");
   const [metric, setMetric] = useState<ChartMetric>("weight");
 
   useEffect(() => {
@@ -91,6 +98,7 @@ export function ExerciseDetailModal({
       apiGet<{
         exercise: Exercise;
         personal_records: Record<string, { value: number; achieved_at: string }>;
+        rep_records?: RepRecord[];
       }>(`/api/v1/exercises/${exerciseId}`),
     enabled: Boolean(exerciseId),
   });
@@ -104,12 +112,16 @@ export function ExerciseDetailModal({
   const ex = detail?.exercise ?? history?.exercise;
   const prs = detail?.personal_records ?? {};
   const chartData = (history?.progression ?? []).map((p) => ({
-    date: p.date.slice(5),
+    date: p.date.slice(0, 10),
     epley: formatWeight(p.epley_1rm_kg, unit),
     brzycki: formatWeight(p.brzycki_1rm_kg, unit),
     weight: formatWeight(p.best_weight_kg, unit),
     volume: Math.round(formatWeight(p.session_volume_kg, unit)),
   }));
+
+  const repRecords = withPassed(detail?.rep_records ?? []);
+  // Over more than a year, month and year say more than the day
+  const spansYears = chartData.length > 1 && chartData[0].date.slice(0, 4) !== chartData[chartData.length - 1].date.slice(0, 4);
 
   const resolvedMedia = ex ? resolveExerciseMedia(ex.name, ex.image_urls, ex.slug) : [];
   const hasPhotos = resolvedMedia.length > 0;
@@ -139,7 +151,7 @@ export function ExerciseDetailModal({
     },
     {
       label: "Last performed",
-      value: sessions[0] ? new Date(sessions[0].performed_at).toLocaleDateString() : "–",
+      value: sessions[0] ? shortDate(sessions[0].performed_at) : "–",
     },
   ];
   const PR_ROWS = [
@@ -228,11 +240,24 @@ export function ExerciseDetailModal({
                 ) : (
                   <div className="h-48">
                     <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={chartData}>
+                      <LineChart key={metric} data={chartData}>
                         <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
-                        <XAxis dataKey="date" stroke="var(--color-ink-faint)" fontSize={11} />
+                        <XAxis
+                          dataKey="date"
+                          stroke="var(--color-ink-faint)"
+                          fontSize={11}
+                          minTickGap={16}
+                          tickFormatter={(d: string) => {
+                            const at = new Date(`${d}T12:00:00`);
+                            return spansYears
+                              ? `${at.toLocaleDateString(undefined, { month: "short" })} ’${d.slice(2, 4)}`
+                              : at.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+                          }}
+                        />
                         <YAxis stroke="var(--color-ink-faint)" fontSize={11} domain={["auto", "auto"]} width={40} />
                         <Tooltip
+                          labelFormatter={(d) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}
+                          formatter={(v) => [`${v} ${unit}`, METRICS.find((m) => m.id === metric)?.label]}
                           contentStyle={{
                             backgroundColor: "var(--color-surface)",
                             border: "1px solid rgba(255,255,255,0.12)",
@@ -301,6 +326,35 @@ export function ExerciseDetailModal({
                   })}
                 </div>
               </div>
+
+              {repRecords.length > 0 && (
+                <div>
+                  <h3 className="text-lg font-bold text-ink mb-2">Best weight per rep count</h3>
+                  <table className="w-full overflow-hidden rounded-2xl bg-surface text-sm tabular-nums">
+                    <thead>
+                      <tr className="text-left text-xs text-ink-faint">
+                        <th className="w-16 px-4 py-2.5 font-medium">Reps</th>
+                        <th className="px-2 py-2.5 font-medium">Weight</th>
+                        <th className="px-4 py-2.5 text-right font-medium">Date</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {repRecords.map((r) => (
+                        <tr key={r.reps} className="border-t border-ink/[0.07]">
+                          <td className={cn("px-4 py-3 font-semibold", r.passed ? "text-ink-faint" : "text-ink")}>{r.reps}</td>
+                          <td className={cn("px-2 py-3 font-semibold", r.passed ? "text-ink-faint" : "text-ink")}>
+                            {formatWeight(r.weight_kg, unit)} {unit}
+                          </td>
+                          <td className="px-4 py-3 text-right text-ink-muted">{shortDate(`${r.date}T12:00:00`)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {repRecords.some((r) => r.passed) && (
+                    <p className="mt-2 text-xs text-ink-faint">Dimmed: you have already lifted more weight for more reps.</p>
+                  )}
+                </div>
+              )}
             </div>
           )}
 

@@ -12,6 +12,7 @@ import {
   workouts,
 } from "../db/schema.js";
 import { listBreaks, onBreak } from "./breaks.js";
+import { userTimeZone } from "./local-day.js";
 
 /** With fewer workouts there is nothing worth looking back on. */
 export const MIN_WORKOUTS = 3;
@@ -76,22 +77,44 @@ const dayNumber = (isoDate: string) => Date.parse(`${isoDate}T00:00:00Z`) / DAY_
 /** 0 = Monday. Day 0 of the epoch was a Thursday. */
 const weekday = (isoDate: string) => (((dayNumber(isoDate) + 3) % 7) + 7) % 7;
 
-/** Longest run of calendar weeks (Monday to Sunday) with at least one workout. Weeks with time off are skipped. */
-export function longestWeekStreak(dates: string[], breaks: Parameters<typeof onBreak>[0] = []): number {
+/** Counted from one Monday to the next. */
+const weekOf = (isoDate: string) => Math.floor((dayNumber(isoDate) + 3) / 7);
+
+/** Runs of calendar weeks (Monday to Sunday) with at least one workout. Weeks with time off are skipped. */
+function weekRuns(dates: string[], breaks: Parameters<typeof onBreak>[0]) {
   const rested = (week: number) => {
     const monday = new Date((week * 7 - 3) * DAY_MS).toISOString().slice(0, 10);
     return Array.from({ length: 7 }, (_, i) => addDaysIsoDate(monday, i)).some((d) => onBreak(breaks, d));
   };
-  const weeks = [...new Set(dates.map((d) => Math.floor((dayNumber(d) + 3) / 7)))].sort((a, b) => a - b);
-  let best = 0;
-  let run = 0;
+  const weeks = [...new Set(dates.map(weekOf))].sort((a, b) => a - b);
+  const runs = new Map<number, number>();
   weeks.forEach((w, i) => {
     let before = w - 1;
     while (i > 0 && before > weeks[i - 1] && rested(before)) before--;
-    run = i > 0 && before === weeks[i - 1] ? run + 1 : 1;
-    best = Math.max(best, run);
+    runs.set(w, i > 0 && before === weeks[i - 1] ? runs.get(before)! + 1 : 1);
   });
-  return best;
+  return runs;
+}
+
+export const longestWeekStreak = (dates: string[], breaks: Parameters<typeof onBreak>[0] = []) =>
+  Math.max(0, ...weekRuns(dates, breaks).values());
+
+/** The streak of weeks that a finished workout belongs to. */
+export async function workoutStreak(userId: string, workoutId: string) {
+  const all = await finishedWorkouts(userId, await userTimeZone(userId));
+  const mine = all.find((w) => w.id === workoutId);
+  if (!mine) return null;
+  const week = weekOf(mine.date);
+  const thisWeek = all.filter((w) => weekOf(w.date) === week);
+  const runs = weekRuns(all.map((w) => w.date), await listBreaks(userId));
+  return {
+    weeks: runs.get(week)!,
+    longest: Math.max(...runs.values()),
+    days: [...new Set(thisWeek.map((w) => weekday(w.date)))].sort(),
+    today: weekday(mine.date),
+    extended: thisWeek.length === 1,
+    workouts: thisWeek.length,
+  };
 }
 
 export async function buildYearReview(userId: string, year: number, timeZone: string) {

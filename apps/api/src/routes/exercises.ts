@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
-import { and, asc, desc, eq, ilike, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, ilike, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   CreateExerciseSchema,
@@ -12,6 +12,7 @@ import {
   epley1RM,
 } from "@anvil/shared";
 import { getDb, type Database } from "../db/client.js";
+import { workoutDay } from "../services/local-day.js";
 import { calcSetMetrics, recalculatePersonalRecordsForExercises } from "../services/pr-engine.js";
 import {
   exercises,
@@ -341,8 +342,34 @@ export const exercisesRoutes: FastifyPluginAsync = async (fastify) => {
         }
       }
 
+      // The heaviest set for every number of reps, and the first day it was lifted
+      const reps = await db
+        .selectDistinctOn([workoutSets.reps], {
+          reps: workoutSets.reps,
+          weightKg: workoutSets.weightKg,
+          startTime: workouts.startTime,
+          endTime: workouts.endTime,
+          timeZone: workouts.timeZone,
+        })
+        .from(workoutSets)
+        .innerJoin(workoutExercises, eq(workoutSets.workoutExerciseId, workoutExercises.id))
+        .innerJoin(workouts, eq(workoutExercises.workoutId, workouts.id))
+        .where(
+          and(
+            eq(workouts.userId, request.auth.userId),
+            eq(workouts.status, "completed"),
+            eq(workoutExercises.exerciseId, ex.id),
+            eq(workoutSets.isCompleted, true),
+            ne(workoutSets.setType, "warmup"),
+            gt(workoutSets.reps, 0),
+            gt(workoutSets.weightKg, 0)
+          )
+        )
+        .orderBy(asc(workoutSets.reps), desc(workoutSets.weightKg), asc(workouts.startTime));
+
       return reply.send({
         exercise: serializeExercise(ex),
+        rep_records: reps.map((r) => ({ reps: r.reps!, weight_kg: Number(r.weightKg), date: workoutDay(r) })),
         personal_records: bestByType,
       });
     }

@@ -149,6 +149,8 @@ export const UpdateActiveWorkoutSchema = z.object({
 export const FinishActiveWorkoutSchema = z.object({
   title: z.string().min(1).max(200).optional(),
   description: z.string().max(4000).nullable().optional(),
+  /** Moves the start, for a workout that was started late */
+  start_time: ClientTimeSchema.optional(),
   end_time: z.string().optional(),
   duration_seconds: z.number().int().min(0).max(86400).optional(),
   update_routine: z.boolean().default(false),

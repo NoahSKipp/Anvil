@@ -37,6 +37,9 @@ interface ChartPoint {
   exerciseName: string | null;
 }
 
+const NO_SAMPLES: HeartRateSample[] = [];
+const NO_SEGMENTS: ExerciseTimelineSegment[] = [];
+
 export function HeartRateTimelineChart({
   avgBpm,
   maxBpm,
@@ -45,8 +48,8 @@ export function HeartRateTimelineChart({
   deviceName,
   startTime,
   durationSeconds,
-  samples = [],
-  timeline = [],
+  samples: givenSamples,
+  timeline: givenTimeline,
   compact = false,
   className,
 }: {
@@ -57,11 +60,14 @@ export function HeartRateTimelineChart({
   deviceName?: string | null;
   startTime?: string | null;
   durationSeconds?: number;
-  samples?: HeartRateSample[];
-  timeline?: ExerciseTimelineSegment[];
+  /** The server sends null for a workout without heart rate */
+  samples?: HeartRateSample[] | null;
+  timeline?: ExerciseTimelineSegment[] | null;
   compact?: boolean;
   className?: string;
 }) {
+  const samples = givenSamples ?? NO_SAMPLES;
+  const timeline = givenTimeline ?? NO_SEGMENTS;
   const [detailOpen, setDetailOpen] = useState(false);
   const hasAnyHr = Boolean(avgBpm || maxBpm || (samples && samples.length > 0));
 

@@ -30,6 +30,7 @@ import {
   ChevronDown,
   ChevronRight,
   Dumbbell,
+  Flame,
   Globe,
   ImagePlus,
   MapPin,
@@ -37,6 +38,9 @@ import {
   Heart,
   Link2,
   Lock,
+  Maximize2,
+  Minimize2,
+  Pencil,
   MoreVertical,
   Play,
   Plus,
@@ -82,6 +86,10 @@ import {
   cn,
   useToast,
 } from "../ui/primitives";
+import { weightToBeat, type RepRecord } from "../../lib/rep-records";
+import type { WorkoutStreak } from "../../lib/streak";
+import { StreakScreen } from "./StreakScreen";
+import { WorkoutTimeModal } from "./WorkoutTimeModal";
 import { useWorkoutPrefs } from "../../lib/workout-prefs";
 import { SetTypeMark, setTypeCls } from "./SetTypeMark";
 import { SetTypeSheet } from "./SetTypeSheet";
@@ -285,6 +293,8 @@ function SortableActiveExercise({
   rpeMode,
   showRpe,
   showPlateCalc,
+  bigSet,
+  onBigSet,
   tightTop,
   tightBottom,
   liveSetIndex,
@@ -298,6 +308,8 @@ function SortableActiveExercise({
   rpeMode: "rpe" | "rir";
   showRpe: boolean;
   showPlateCalc: boolean;
+  bigSet: boolean;
+  onBigSet: (big: boolean) => void;
   tightTop: boolean;
   tightBottom: boolean;
   /** Index of the set being done right now, if it is in this exercise. */
@@ -333,6 +345,7 @@ function SortableActiveExercise({
       apiGet<{
         exercise: Exercise;
         personal_records: Record<string, { value: number; achieved_at: string }>;
+        rep_records?: RepRecord[];
       }>(`/api/v1/exercises/${ex.exercise_id}`),
     staleTime: 5 * 60_000,
     enabled: ex.tracking_type === "weight_reps" || ex.tracking_type === "bodyweight_reps",
@@ -728,7 +741,12 @@ function SortableActiveExercise({
                   </SelectNative>
             ) : null;
 
-            if (sIdx === liveSetIndex && !isDuration && !isDistDur) {
+            const isLive = sIdx === liveSetIndex && !isDuration && !isDistDur;
+            const liveReps = set.reps ?? ghost?.reps ?? null;
+            const toBeat = isLive ? weightToBeat(bestsData?.rep_records, liveReps) : null;
+            const toBeatText = toBeat && `Best for ${liveReps}+ reps: ${load.adds ? "+" : ""}${load.show(toBeat.weight_kg)} ${unit}`;
+
+            if (isLive && bigSet) {
               const ghostWeight = ghost?.weight_kg != null ? load.show(ghost.weight_kg) : null;
               const typed = weightVal === "" ? ghostWeight ?? (load.adds ? 0 : null) : parseFloat(weightVal);
               const total = typed === null ? null : Math.round((typed + (load.adds ? load.start : 0)) * 100) / 100;
@@ -750,6 +768,7 @@ function SortableActiveExercise({
                       </button>
                       {typeSheet}
                       {ghost && <div className="text-sm text-ink-muted tabular-nums">Last time {ghostText}</div>}
+                      {toBeatText && <div className="text-sm text-ink-muted tabular-nums">{toBeatText}</div>}
                     </div>
                     {showRpe && (
                       <label className="flex items-center gap-2 text-xs text-ink-muted">
@@ -757,6 +776,15 @@ function SortableActiveExercise({
                         <span className="w-16">{effortSelect}</span>
                       </label>
                     )}
+                    <button
+                      type="button"
+                      aria-label="Show this set small"
+                      title="Show this set small"
+                      onClick={() => onBigSet(false)}
+                      className="-mr-1 flex h-11 w-11 shrink-0 items-center justify-center self-start rounded-lg text-ink-muted hover:text-ink cursor-pointer"
+                    >
+                      <Minimize2 className="h-4.5 w-4.5" />
+                    </button>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <Stepper
@@ -809,10 +837,14 @@ function SortableActiveExercise({
                 }}
               >
               <div
+                {...(isLive ? { "data-live-set": true } : {})}
+                className={cn("scroll-my-3 rounded-md", isLive && "bg-raised/60 shadow-[inset_3px_0_0_var(--color-accent)]")}
+              >
+              <div
                 className={cn(
                   "grid gap-1.5 items-center rounded-md px-1.5 transition-colors",
                   gridCols,
-                  set.is_completed ? "py-0 set-flash" : "py-1.5 hover:bg-ink/[0.02]"
+                  set.is_completed ? "py-0.5 set-flash" : "py-1.5"
                 )}
               >
                 {typeButton}
@@ -917,16 +949,31 @@ function SortableActiveExercise({
                   className={cn(
                     "h-11 w-11 mx-auto rounded-xl flex items-center justify-center transition-colors active:scale-90 cursor-pointer",
                     set.is_completed
-                      ? "text-success animate-check-pop"
+                      ? "bg-success text-canvas animate-check-pop"
                       : "bg-raised text-ink-muted hover:bg-raised-hover hover:text-ink"
                   )}
                 >
                   {prSets[set.clientId ?? String(sIdx)] && set.is_completed ? (
                     <Trophy className="w-5 h-5" aria-label="Personal record" />
                   ) : (
-                    <Check className="w-5 h-5 stroke-[2.5]" />
+                    <Check className={cn("w-5 h-5", set.is_completed ? "stroke-[3.5]" : "stroke-[2.5]")} />
                   )}
                 </button>
+              </div>
+              {isLive && (
+                <div className="flex items-center justify-between gap-2 pl-3 pr-1.5 text-xs text-ink-muted tabular-nums">
+                  <span>{toBeatText}</span>
+                  <button
+                    type="button"
+                    aria-label="Show this set large"
+                    title="Show this set large"
+                    onClick={() => onBigSet(true)}
+                    className="flex h-9 w-11 shrink-0 items-center justify-center hover:text-ink cursor-pointer"
+                  >
+                    <Maximize2 className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
               </div>
               </SwipeToDelete>
             );
@@ -972,6 +1019,7 @@ export function ActiveWorkoutSheet({
     heartRateSamples,
     closeSheet,
     updateMeta,
+    setElapsed: setWorkoutTime,
     addExercise,
     swapExercise,
     reorderExercises,
@@ -1001,6 +1049,10 @@ export function ActiveWorkoutSheet({
   const [savePhoto, setSavePhoto] = useState<string | null>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
   const [finishing, setFinishing] = useState(false);
+  const [timeOpen, setTimeOpen] = useState(false);
+  /** Set on the save screen; until then the clock counts */
+  const [saveSeconds, setSaveSeconds] = useState<number | null>(null);
+  const [streak, setStreak] = useState<WorkoutStreak | null>(null);
   const [finishSummary, setFinishSummary] = useState<FinishResult | null>(null);
   const [updatingRoutine, setUpdatingRoutine] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -1062,6 +1114,7 @@ export function ActiveWorkoutSheet({
         !pickerMode.open &&
         !muscleSheetOpen &&
         !settingsOpen &&
+        !timeOpen &&
         plateWeight === null
     ),
     () => {
@@ -1164,6 +1217,7 @@ export function ActiveWorkoutSheet({
     setSaveGymAdding(false);
     setSaveGymDraft("");
     setSavePhoto(null);
+    setSaveSeconds(null);
     setSaveModalOpen(true);
   };
 
@@ -1181,6 +1235,7 @@ export function ActiveWorkoutSheet({
         isPrivate: savePrivate,
         gym,
         photoUrl: savePhoto,
+        ...(saveSeconds !== null ? { durationSeconds: saveSeconds } : {}),
       });
       setSaveModalOpen(false);
       if (gym && gym !== (user?.default_gym ?? null)) {
@@ -1191,6 +1246,7 @@ export function ActiveWorkoutSheet({
         }).catch(() => {});
       }
       setFinishSummary(result);
+      if (prefs.showStreak) setStreak(result.streak ?? null);
       void maybeAutoWriteWorkout({
         id: result.workout.id,
         title: result.workout.title,
@@ -1201,6 +1257,8 @@ export function ActiveWorkoutSheet({
       queryClient.invalidateQueries({ queryKey: ["workouts"] });
       queryClient.invalidateQueries({ queryKey: ["analytics"] });
       queryClient.invalidateQueries({ queryKey: ["nutrition"] });
+      queryClient.invalidateQueries({ queryKey: ["exercise-detail"] });
+      queryClient.invalidateQueries({ queryKey: ["exercise-history"] });
       queryClient.invalidateQueries({ queryKey: ["social-feed"] });
       toast(
         result.waiting
@@ -1371,16 +1429,17 @@ export function ActiveWorkoutSheet({
             {/* Left-aligned Duration / Volume / Sets + Tappable Mini Muscle Silhouette */}
             <div className="border-t border-ink/[0.06] bg-canvas">
               <div className="max-w-3xl mx-auto px-4 py-2.5 flex items-center justify-between gap-3">
-                <div className="grid grid-cols-3 gap-5 sm:gap-8 min-w-0">
-                  <div>
+                <div className="flex items-start gap-5 sm:gap-8 min-w-0 whitespace-nowrap">
+                  <button type="button" aria-label="Change workout time" onClick={() => setTimeOpen(true)} className="text-left cursor-pointer">
                     <div className="flex items-center gap-1.5 text-xs text-ink-muted font-medium">
                       <span className="w-2 h-2 rounded-full bg-accent" />
                       Duration
+                      <Pencil className="h-3 w-3" />
                     </div>
                     <div className="font-stat text-xl font-semibold text-ink leading-tight">
                       {formatDuration(elapsed)}
                     </div>
-                  </div>
+                  </button>
                   <div>
                     <div className="text-xs text-ink-muted font-medium">Volume</div>
                     <div className="font-stat text-xl font-semibold text-ink leading-tight">
@@ -1534,6 +1593,8 @@ export function ActiveWorkoutSheet({
                                 rpeMode={rpeMode}
                                 showRpe={prefs.showRpe}
                                 showPlateCalc={prefs.showPlateCalc}
+                                bigSet={prefs.bigSet}
+                                onBigSet={(big) => updatePref("bigSet", big)}
                                 liveSetIndex={live?.exerciseIndex === i ? live.setIndex : null}
                                 tightTop={tightTop}
                                 tightBottom={tightBottom}
@@ -1824,6 +1885,24 @@ export function ActiveWorkoutSheet({
             />
           </div>
 
+          {([
+            { key: "bigSet", icon: Maximize2, title: "Large Current Set", text: "Shows the set you are doing as a large card with big buttons" },
+            { key: "showStreak", icon: Flame, title: "Streak Screen", text: "Shows your weekly streak after each workout" },
+          ] as const).map((row) => (
+            <div key={row.key} className="px-4 py-4 flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-raised flex items-center justify-center shrink-0 text-ink-muted">
+                  <row.icon className="w-4.5 h-4.5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm font-medium text-ink">{row.title}</div>
+                  <div className="text-xs text-ink-muted">{row.text}</div>
+                </div>
+              </div>
+              <Toggle checked={prefs[row.key]} onChange={(next) => updatePref(row.key, next)} ariaLabel={row.title} />
+            </div>
+          ))}
+
           {/* RPE / RIR Tracking */}
           <div className="px-4 py-4 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3 min-w-0">
@@ -2004,12 +2083,19 @@ export function ActiveWorkoutSheet({
 
             {/* Live Stats Preview */}
             <div className="grid grid-cols-3 gap-2 text-center">
-              <div className="rounded-xl bg-well border border-ink/[0.06] p-2.5">
-                <div className="text-xs text-ink-muted">Time</div>
-                <div className="font-mono text-sm font-bold text-ink tabular-nums">
-                  {formatDuration(elapsed)}
+              <button
+                type="button"
+                aria-label="Change workout time"
+                onClick={() => setTimeOpen(true)}
+                className="rounded-xl bg-well border border-ink/[0.06] p-2.5 cursor-pointer"
+              >
+                <div className="flex items-center justify-center gap-1 text-xs text-ink-muted">
+                  Time <Pencil className="h-3 w-3" />
                 </div>
-              </div>
+                <div className="font-mono text-sm font-bold text-ink tabular-nums">
+                  {formatDuration(saveSeconds ?? elapsed)}
+                </div>
+              </button>
               <div className="rounded-xl bg-well border border-ink/[0.06] p-2.5">
                 <div className="text-xs text-ink-muted">Volume</div>
                 <div className="font-mono text-sm font-bold text-ink tabular-nums">
@@ -2089,8 +2175,21 @@ export function ActiveWorkoutSheet({
         )}
       </Modal>
 
+      <WorkoutTimeModal
+        seconds={timeOpen ? saveSeconds ?? elapsed : null}
+        note={
+          saveModalOpen
+            ? "A shorter time moves the end of the workout, a longer one the start."
+            : "The clock goes on from here. Forgot to finish? You can also set the time when you save."
+        }
+        onSave={(s) => (saveModalOpen ? setSaveSeconds(s) : setWorkoutTime(s))}
+        onClose={() => setTimeOpen(false)}
+      />
+
+      <StreakScreen streak={streak} onClose={() => setStreak(null)} />
+
       <Modal
-        open={Boolean(finishSummary)}
+        open={Boolean(finishSummary) && !streak}
         onOpenChange={(o) => !o && setFinishSummary(null)}
         title="Workout Complete!"
         description={finishSummary?.workout.title}

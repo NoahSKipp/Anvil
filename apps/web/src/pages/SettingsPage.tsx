@@ -819,6 +819,18 @@ export function SettingsPage({
                 ariaLabel="Track RPE or RIR"
               />
             </div>
+            {([
+              { key: "bigSet", title: "Large current set", text: "Show the set you are doing as a large card with big buttons." },
+              { key: "showStreak", title: "Streak screen", text: "Show your weekly streak after each workout." },
+            ] as const).map((row) => (
+              <div key={row.key} className="p-5 flex items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-sm font-semibold text-ink">{row.title}</h2>
+                  <p className="text-xs text-ink-muted mt-0.5">{row.text}</p>
+                </div>
+                <Toggle checked={workoutUiPrefs[row.key]} onChange={(next) => updateWorkoutUiPref(row.key, next)} ariaLabel={row.title} />
+              </div>
+            ))}
             <div className="p-5 space-y-3">
               <div>
                 <h2 className="text-sm font-semibold text-ink">Effort Scale</h2>

@@ -8,12 +8,18 @@ export interface WorkoutUiPrefs {
   showPlateCalc: boolean;
   /** RPE / RIR column on set rows. Off by default. */
   showRpe: boolean;
+  /** The set being done is a large card with big buttons; off keeps it a normal row. */
+  bigSet: boolean;
+  /** The streak screen after a workout. */
+  showStreak: boolean;
 }
 
 export const DEFAULT_WORKOUT_PREFS: WorkoutUiPrefs = {
   keepAwake: true,
   showPlateCalc: true,
   showRpe: false,
+  bigSet: true,
+  showStreak: true,
 };
 
 export function loadWorkoutPrefs(): WorkoutUiPrefs {
@@ -25,6 +31,8 @@ export function loadWorkoutPrefs(): WorkoutUiPrefs {
       keepAwake: typeof parsed.keepAwake === "boolean" ? parsed.keepAwake : true,
       showPlateCalc: typeof parsed.showPlateCalc === "boolean" ? parsed.showPlateCalc : true,
       showRpe: typeof parsed.showRpe === "boolean" ? parsed.showRpe : false,
+      bigSet: typeof parsed.bigSet === "boolean" ? parsed.bigSet : true,
+      showStreak: typeof parsed.showStreak === "boolean" ? parsed.showStreak : true,
     };
   } catch {
     return DEFAULT_WORKOUT_PREFS;
