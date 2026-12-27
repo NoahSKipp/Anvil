@@ -10,6 +10,12 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
+        <ImageView
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:layout_marginEnd="6dp"
+            android:contentDescription="@string/app_name"
+            android:src="@drawable/ic_anvil_widget_mark" />
         <TextView
             android:id="@+id/next_eyebrow"
             style="@style/WidgetText.Eyebrow"

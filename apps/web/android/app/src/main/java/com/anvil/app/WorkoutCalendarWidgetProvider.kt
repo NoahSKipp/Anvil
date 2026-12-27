@@ -67,13 +67,16 @@ class WorkoutCalendarWidgetProvider : AnvilWidgetProvider() {
 
         views.setTextViewText(
             R.id.cal_stat_duration_val,
-            WidgetDataStore.formatDurationLocalized(durationSec, locale)
+            WidgetDataStore.formatDurationShort(durationSec)
         )
 
         views.setTextViewText(
             R.id.cal_stat_volume_val,
             WidgetDataStore.formatVolumeLocalized(volumeKg, snap.weightUnit, locale)
         )
+
+        views.setTextViewText(R.id.cal_stat_duration_label, if (isDe) "Dauer" else "duration")
+        views.setTextViewText(R.id.cal_stat_volume_label, if (isDe) "Volumen" else "volume")
 
         views.setOnClickPendingIntent(
             R.id.widget_calendar_root,

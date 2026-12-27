@@ -9,42 +9,55 @@
         android:layout_width="0dp"
         android:layout_height="match_parent"
         android:layout_marginEnd="10dp"
-        android:layout_weight="0.52"
+        android:layout_weight="0.6"
         android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/cal_month_title"
-            style="@style/WidgetText.Eyebrow"
-            android:text="December" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:layout_marginEnd="6dp"
+                android:contentDescription="@string/app_name"
+                android:src="@drawable/ic_anvil_widget_mark" />
+            <TextView
+                android:id="@+id/cal_month_title"
+                style="@style/WidgetText.Eyebrow"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:text="December" />
+        </LinearLayout>
+
         <TextView
             android:id="@+id/cal_stat_workouts_val"
-            style="@style/WidgetText.Big"
-            android:layout_marginTop="6dp"
-            android:textSize="38sp"
+            style="@style/WidgetText.Figure"
             android:text="6" />
         <TextView
             android:id="@+id/cal_stat_workouts_label"
-            style="@style/WidgetText"
-            android:layout_marginTop="1dp"
+            style="@style/WidgetText.Label"
             android:text="workouts" />
 
         <TextView
-            android:layout_width="1dp"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:visibility="invisible" />
-
-        <TextView
             android:id="@+id/cal_stat_duration_val"
-            style="@style/WidgetText"
-            android:textColor="#EDEFEA"
+            style="@style/WidgetText.Figure"
             android:text="5h 40m" />
         <TextView
+            android:id="@+id/cal_stat_duration_label"
+            style="@style/WidgetText.Label"
+            android:text="duration" />
+
+        <TextView
             android:id="@+id/cal_stat_volume_val"
-            style="@style/WidgetText"
-            android:layout_marginTop="4dp"
-            android:textColor="#EDEFEA"
+            style="@style/WidgetText.Figure"
             android:text="42.5k kg" />
+        <TextView
+            android:id="@+id/cal_stat_volume_label"
+            style="@style/WidgetText.Label"
+            android:text="volume" />
     </LinearLayout>
 
     <LinearLayout

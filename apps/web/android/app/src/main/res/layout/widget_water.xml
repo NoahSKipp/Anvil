@@ -4,11 +4,26 @@
     style="@style/Widget"
     android:orientation="vertical">
 
-    <TextView
-        android:id="@+id/water_title"
-        style="@style/WidgetText.Eyebrow"
-        android:textColor="#7CB3D6"
-        android:text="Water" />
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ImageView
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:layout_marginEnd="6dp"
+            android:contentDescription="@string/app_name"
+            android:src="@drawable/ic_anvil_widget_mark" />
+        <TextView
+            android:id="@+id/water_title"
+            style="@style/WidgetText.Eyebrow"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:textColor="#7CB3D6"
+            android:text="Water" />
+    </LinearLayout>
     <TextView
         android:id="@+id/water_now"
         style="@style/WidgetText.Big"

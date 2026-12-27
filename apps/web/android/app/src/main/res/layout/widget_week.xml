@@ -12,39 +12,52 @@
         android:layout_weight="0.6"
         android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/week_eyebrow"
-            style="@style/WidgetText.Eyebrow"
-            android:text="This week" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:layout_marginEnd="6dp"
+                android:contentDescription="@string/app_name"
+                android:src="@drawable/ic_anvil_widget_mark" />
+            <TextView
+                android:id="@+id/week_eyebrow"
+                style="@style/WidgetText.Eyebrow"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:text="This week" />
+        </LinearLayout>
+
         <TextView
             android:id="@+id/week_count"
-            style="@style/WidgetText.Big"
-            android:layout_marginTop="6dp"
-            android:textSize="38sp"
+            style="@style/WidgetText.Figure"
             android:text="3" />
         <TextView
             android:id="@+id/week_count_label"
-            style="@style/WidgetText"
-            android:layout_marginTop="1dp"
+            style="@style/WidgetText.Label"
             android:text="workouts" />
 
         <TextView
-            android:layout_width="1dp"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:visibility="invisible" />
-
-        <TextView
             android:id="@+id/week_time"
-            style="@style/WidgetText"
-            android:textColor="#EDEFEA"
+            style="@style/WidgetText.Figure"
             android:text="3h 10m" />
         <TextView
+            android:id="@+id/week_time_label"
+            style="@style/WidgetText.Label"
+            android:text="duration" />
+
+        <TextView
             android:id="@+id/week_streak"
-            style="@style/WidgetText"
-            android:layout_marginTop="4dp"
-            android:textColor="#EDEFEA"
-            android:text="4 day streak" />
+            style="@style/WidgetText.Figure"
+            android:text="4" />
+        <TextView
+            android:id="@+id/week_streak_label"
+            style="@style/WidgetText.Label"
+            android:text="day streak" />
     </LinearLayout>
 
     <LinearLayout

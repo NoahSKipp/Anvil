@@ -30,6 +30,22 @@
         <item name="android:textColor">#EDEFEA</item>
         <item name="android:textSize">22sp</item>
     </style>
+    <!-- The figures of a widget share its height and shrink together on a small one -->
+    <style name="WidgetText.Figure" parent="WidgetText.Big">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">10sp</item>
+        <item name="android:autoSizeMaxTextSize">28sp</item>
+        <item name="android:autoSizeStepGranularity">1sp</item>
+        <item name="android:ellipsize">none</item>
+        <item name="android:gravity">bottom</item>
+        <item name="android:textSize">28sp</item>
+    </style>
+    <style name="WidgetText.Label">
+        <item name="android:textSize">11sp</item>
+    </style>
     <style name="WidgetButton" parent="WidgetText">
         <item name="android:layout_height">34dp</item>
         <item name="android:background">@drawable/widget_pill_primary</item>

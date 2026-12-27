@@ -55,11 +55,10 @@ enum Copy {
     static func pick(_ en: String, _ de: String) -> String { german ? de : en }
     static func whole(_ value: Double) -> String { Int(value.rounded()).formatted() }
 
+    /// Short in every language, so it fits next to the other large figures
     static func duration(_ seconds: Double) -> String {
         let minutes = Int(seconds) / 60
-        let (h, m) = (minutes / 60, minutes % 60)
-        if german { return h > 0 ? "\(h) Std. \(m) Min." : "\(m) Min." }
-        return h > 0 ? "\(h)h \(m)m" : "\(m)m"
+        return minutes >= 60 ? "\(minutes / 60)h \(minutes % 60)m" : "\(minutes)m"
     }
 
     static func volume(_ kg: Double, _ unit: String) -> String {
@@ -80,10 +79,6 @@ enum Copy {
 
     static func workouts(_ count: Int) -> String {
         german ? (count == 1 ? "Workout" : "Workouts") : (count == 1 ? "workout" : "workouts")
-    }
-
-    static func streak(_ days: Int) -> String {
-        german ? "\(days) \(days == 1 ? "Tag" : "Tage") Serie" : "\(days) day streak"
     }
 }
 
@@ -237,45 +232,110 @@ struct CalendarView: View {
     var body: some View {
         let title = entry.date.formatted(.dateTime.month(.wide)).capitalized
         let month = entry.month
-        let time = Copy.duration(month.totalDurationSeconds), volume = Copy.volume(month.totalVolumeKg, entry.snapshot.weightUnit)
+        let figures = [
+            Figure(value: "\(month.workoutCount)", label: Copy.workouts(month.workoutCount)),
+            Figure(value: Copy.duration(month.totalDurationSeconds), label: Copy.pick("duration", "Dauer")),
+            Figure(value: Copy.volume(month.totalVolumeKg, entry.snapshot.weightUnit), label: Copy.pick("volume", "Volumen")),
+        ]
         if family == .systemLarge {
             VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .lastTextBaseline, spacing: 6) {
-                    Text("\(month.workoutCount)").font(.number(44)).foregroundStyle(Color.chalk)
-                    Text(Copy.workouts(month.workoutCount)).font(.subheadline).foregroundStyle(Color.chalkMuted)
-                    Spacer()
-                    Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ember)
+                Heading(text: title)
+                HStack {
+                    ForEach(figures.indices, id: \.self) { i in figures[i].frame(maxWidth: .infinity, alignment: .leading) }
                 }
                 MonthGrid(entry: entry, size: 14)
-                HStack { Text(time); Spacer(); Text(volume) }.font(.footnote.weight(.medium)).monospacedDigit().foregroundStyle(Color.chalk)
             }
         } else {
             HStack(spacing: 14) {
-                Figures(title: title, value: "\(month.workoutCount)", label: Copy.workouts(month.workoutCount), lines: [time, volume])
+                Figures(title: title, figures: figures)
                 MonthGrid(entry: entry, size: 10)
             }
         }
     }
 }
 
-/// The left side of a wide widget: one big number and two small lines.
-struct Figures: View {
-    let title: String
+/// The logo, from the same drawing as on Android
+struct AnvilMark: Shape {
+    func path(in rect: CGRect) -> Path {
+        let scale = min(rect.width, rect.height) / 320
+        func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * scale, y: rect.minY + y * scale) }
+        var path = Path()
+        path.move(to: at(102, 75))
+        path.addLine(to: at(292, 75))
+        path.addCurve(to: at(300, 83), control1: at(297, 75), control2: at(300, 78))
+        path.addLine(to: at(300, 99))
+        path.addLine(to: at(88, 99))
+        path.addLine(to: at(97, 80))
+        path.addCurve(to: at(102, 75), control1: at(98, 77), control2: at(99.5, 75))
+        path.closeSubpath()
+        path.move(to: at(88, 109))
+        path.addLine(to: at(300, 109))
+        path.addLine(to: at(300, 133))
+        path.addCurve(to: at(292, 143), control1: at(300, 138), control2: at(297, 141))
+        path.addLine(to: at(256, 151))
+        path.addCurve(to: at(242, 171), control1: at(246, 153), control2: at(240, 161))
+        path.addCurve(to: at(278, 217), control1: at(245, 189), control2: at(256, 207))
+        path.addCurve(to: at(284, 227), control1: at(282, 219), control2: at(284, 223))
+        path.addLine(to: at(284, 239))
+        path.addCurve(to: at(278, 245), control1: at(284, 242), control2: at(281, 245))
+        path.addLine(to: at(216, 245))
+        path.addCurve(to: at(210, 240), control1: at(213, 245), control2: at(211, 243))
+        path.addCurve(to: at(179, 218), control1: at(206, 227), control2: at(194, 218))
+        path.addCurve(to: at(148, 240), control1: at(164, 218), control2: at(152, 227))
+        path.addCurve(to: at(142, 245), control1: at(147, 243), control2: at(145, 245))
+        path.addLine(to: at(80, 245))
+        path.addCurve(to: at(74, 239), control1: at(77, 245), control2: at(74, 242))
+        path.addLine(to: at(74, 227))
+        path.addCurve(to: at(80, 217), control1: at(74, 223), control2: at(76, 219))
+        path.addCurve(to: at(116, 171), control1: at(102, 207), control2: at(113, 189))
+        path.addCurve(to: at(99, 150), control1: at(118, 159), control2: at(111, 152))
+        path.addCurve(to: at(22, 129), control1: at(68, 146), control2: at(38, 138))
+        path.addCurve(to: at(24, 118.5), control1: at(18, 126.5), control2: at(19, 120))
+        path.addLine(to: at(88, 109))
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// The logo and what the widget is about
+struct Heading: View {
+    let text: String
+    var color = Color.ember
+
+    var body: some View {
+        HStack(spacing: 5) {
+            AnvilMark().fill(Color.chalk).frame(width: 17, height: 17).accessibilityHidden(true)
+            Text(text).font(.caption.weight(.semibold)).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.7)
+        }
+    }
+}
+
+struct Figure: View {
     let value: String
     let label: String
-    let lines: [String]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(title).font(.caption.weight(.semibold)).foregroundStyle(Color.ember).lineLimit(1).minimumScaleFactor(0.7)
-            Text(value).font(.number(40)).foregroundStyle(Color.chalk)
-            Text(label).font(.caption2).foregroundStyle(Color.chalkMuted)
-            Spacer(minLength: 0)
-            ForEach(lines, id: \.self) {
-                Text($0).font(.caption.weight(.medium)).monospacedDigit().foregroundStyle(Color.chalk).lineLimit(1).minimumScaleFactor(0.7)
+            Text(value).font(.number(24)).foregroundStyle(Color.chalk).lineLimit(1).minimumScaleFactor(0.6)
+            Text(label).font(.system(size: 10)).foregroundStyle(Color.chalkMuted).lineLimit(1)
+        }
+    }
+}
+
+/// The left side of a wide widget: figures of the same size.
+struct Figures: View {
+    let title: String
+    let figures: [Figure]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Heading(text: title)
+            ForEach(figures.indices, id: \.self) { i in
+                Spacer(minLength: 0)
+                figures[i]
             }
         }
-        .frame(width: 92, alignment: .leading)
+        .frame(width: 98, alignment: .leading)
         .frame(maxHeight: .infinity, alignment: .top)
     }
 }
@@ -385,7 +445,7 @@ struct NextUpView: View {
         let now = shown
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(now.eyebrow).font(.caption.weight(.semibold)).foregroundStyle(Color.ember)
+                Heading(text: now.eyebrow)
                 Spacer(minLength: 4)
                 if family != .systemSmall, let day = entry.plan, day.total > 1 {
                     Text(Copy.pick("Day \(day.position) of \(day.total)", "Tag \(day.position) von \(day.total)")).font(.caption).foregroundStyle(Color.chalkMuted)
@@ -431,8 +491,11 @@ struct WeekView: View {
         let today = (calendar.component(.weekday, from: entry.date) + 5) % 7
         let names = Calendar.current.veryShortStandaloneWeekdaySymbols
         HStack(spacing: 14) {
-            Figures(title: Copy.pick("This week", "Diese Woche"), value: "\(week.workouts)", label: Copy.workouts(week.workouts),
-                    lines: [Copy.duration(week.seconds.reduce(0, +)), Copy.streak(entry.month.streakDays)])
+            Figures(title: Copy.pick("This week", "Diese Woche"), figures: [
+                Figure(value: "\(week.workouts)", label: Copy.workouts(week.workouts)),
+                Figure(value: Copy.duration(week.seconds.reduce(0, +)), label: Copy.pick("duration", "Dauer")),
+                Figure(value: "\(entry.month.streakDays)", label: Copy.pick("day streak", entry.month.streakDays == 1 ? "Tag Serie" : "Tage Serie")),
+            ])
             HStack(spacing: 5) {
                 ForEach(0..<7, id: \.self) { i in
                     VStack(spacing: 4) {
@@ -476,7 +539,7 @@ struct WaterView: View {
         let day = entry.day
         let unit = entry.snapshot.waterUnit
         VStack(alignment: .leading, spacing: 2) {
-            Text(Copy.pick("Water", "Wasser")).font(.caption.weight(.semibold)).foregroundStyle(Color.water)
+            Heading(text: Copy.pick("Water", "Wasser"), color: .water)
             Text(Copy.waterAmount(day.waterMl, unit)).font(.number(34)).foregroundStyle(Color.chalk).lineLimit(1).minimumScaleFactor(0.7)
             Text(Copy.pick("of ", "von ") + Copy.waterAmount(day.waterTargetMl, unit)).font(.caption2).foregroundStyle(Color.chalkMuted)
             Spacer(minLength: 4)

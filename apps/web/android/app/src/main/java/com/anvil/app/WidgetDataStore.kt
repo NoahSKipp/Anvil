@@ -423,15 +423,10 @@ object WidgetDataStore {
 
     fun isGerman(locale: Locale): Boolean = locale.language.lowercase(Locale.ROOT) == "de"
 
-    fun formatDurationLocalized(totalSeconds: Int, locale: Locale): String {
-        val minsTotal = maxOf(0, totalSeconds / 60)
-        val hrs = minsTotal / 60
-        val mins = minsTotal % 60
-        return if (isGerman(locale)) {
-            if (hrs > 0) "$hrs Std. $mins Min." else "$mins Min."
-        } else {
-            if (hrs > 0) "${hrs}h ${mins}m" else "${mins}m"
-        }
+    /** Short in every language, so it fits next to the other large figures. */
+    fun formatDurationShort(totalSeconds: Int): String {
+        val minutes = maxOf(0, totalSeconds / 60)
+        return if (minutes >= 60) "${minutes / 60}h ${minutes % 60}m" else "${minutes}m"
     }
 
     fun formatVolumeLocalized(volumeKg: Double, weightUnit: String, locale: Locale): String {
