@@ -16,29 +16,24 @@ class QuickActionsWidgetProvider : AnvilWidgetProvider() {
         val snap = WidgetDataStore.load(context)
 
         val today = LocalDate.now()
-        val sameMonth = snap.calYear == today.year && snap.calMonth == today.monthValue
-        val workoutCount = if (sameMonth) snap.calWorkoutCount else 0
-
-        val streakLabel = if (isDe) {
-            "$workoutCount Workouts · ${snap.streakDays}d Serie"
-        } else {
-            "$workoutCount workout${if (workoutCount == 1) "" else "s"} · ${snap.streakDays}d streak"
-        }
-        views.setTextViewText(R.id.quick_streak_text, streakLabel)
+        views.setTextViewText(
+            R.id.quick_streak_text,
+            if (isDe) "${snap.streakDays} ${if (snap.streakDays == 1) "Tag" else "Tage"} Serie" else "${snap.streakDays} day streak"
+        )
 
         val sameDay = snap.nutDate == today.toString()
         val cal = if (sameDay) snap.nutCalories else 0.0
         val calTgt = if (snap.nutCaloriesTarget > 0) snap.nutCaloriesTarget else 2000.0
         val remaining = (calTgt - cal).roundToInt()
         val calSub = if (remaining >= 0) {
-            if (isDe) "${nf.format(remaining)} kcal übrig" else "${nf.format(remaining)} kcal remaining"
+            if (isDe) "${nf.format(remaining)} kcal übrig" else "${nf.format(remaining)} kcal left"
         } else {
-            if (isDe) "+${nf.format(-remaining)} kcal drüber" else "+${nf.format(-remaining)} kcal over"
+            if (isDe) "${nf.format(-remaining)} kcal drüber" else "${nf.format(-remaining)} kcal over"
         }
         views.setTextViewText(R.id.quick_cal_text, calSub)
 
         views.setTextViewText(R.id.quick_btn_workout, "+ Workout")
-        views.setTextViewText(R.id.quick_btn_meal, if (isDe) "+ Mahlzeit" else "+ Meal")
+        views.setTextViewText(R.id.quick_btn_meal, if (isDe) "+ Essen" else "+ Meal")
 
         views.setOnClickPendingIntent(
             R.id.widget_quick_root,

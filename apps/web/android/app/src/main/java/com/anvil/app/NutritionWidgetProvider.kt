@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.widget.RemoteViews
 import java.text.NumberFormat
 import java.time.LocalDate
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 class NutritionWidgetProvider : AnvilWidgetProvider() {
@@ -30,30 +31,19 @@ class NutritionWidgetProvider : AnvilWidgetProvider() {
         val waterTgt = if (snap.nutWaterTargetMl > 0) snap.nutWaterTargetMl else 2500.0
 
         views.setTextViewText(R.id.nut_title, if (isDe) "Ernährung" else "Nutrition")
-        val dayLabel = when (snap.nutDayType) {
-            "rest" -> if (isDe) "Ruhetag" else "Rest"
-            else -> if (isDe) "Training" else "Training"
-        }
-        views.setTextViewText(R.id.nut_day_type, dayLabel)
+        views.setTextViewText(R.id.nut_carbs_name, if (isDe) "Kohlenh." else "Carbs")
+        views.setTextViewText(R.id.nut_fat_name, if (isDe) "Fett" else "Fat")
+        views.setTextViewText(R.id.nut_quick_add, if (isDe) "+ Essen" else "+ Meal")
 
-        views.setTextViewText(R.id.nut_cal_main, nf.format(cal.roundToInt()))
-        views.setTextViewText(R.id.nut_cal_target, "/ ${nf.format(calTgt.roundToInt())} kcal")
-
-        val remaining = (calTgt - cal).roundToInt()
-        if (remaining >= 0) {
-            views.setTextViewText(
-                R.id.nut_cal_remaining,
-                if (isDe) "${nf.format(remaining)} übrig" else "${nf.format(remaining)} left"
-            )
-            views.setTextColor(R.id.nut_cal_remaining, Color.parseColor("#EDEFEA"))
-        } else {
-            val over = -remaining
-            views.setTextViewText(
-                R.id.nut_cal_remaining,
-                if (isDe) "+${nf.format(over)} drüber" else "+${nf.format(over)} over"
-            )
-            views.setTextColor(R.id.nut_cal_remaining, Color.parseColor("#FF8A8A"))
-        }
+        val remaining = calTgt.roundToInt() - cal.roundToInt()
+        val over = remaining < 0
+        views.setTextViewText(R.id.nut_cal_main, nf.format(abs(remaining)))
+        views.setTextColor(R.id.nut_cal_main, Color.parseColor(if (over) "#FF8A8A" else "#EDEFEA"))
+        views.setTextViewText(
+            R.id.nut_cal_label,
+            if (over) (if (isDe) "kcal drüber" else "kcal over") else (if (isDe) "kcal übrig" else "kcal left")
+        )
+        views.setTextViewText(R.id.nut_cal_target, "${nf.format(cal.roundToInt())} / ${nf.format(calTgt.roundToInt())}")
 
         views.setProgressBar(R.id.nut_cal_bar, 100, clampPct(cal, calTgt), false)
         views.setTextViewText(R.id.nut_protein_val, "${pro.roundToInt()} / ${proTgt.roundToInt()}g")
@@ -69,7 +59,6 @@ class NutritionWidgetProvider : AnvilWidgetProvider() {
             R.id.nut_water_val,
             WidgetDataStore.formatWaterLocalized(water, waterTgt, snap.waterUnit, locale)
         )
-        views.setTextViewText(R.id.nut_updated, WidgetDataStore.formatShortTime(snap.lastUpdatedMs))
 
         views.setOnClickPendingIntent(
             R.id.widget_nutrition_root,

@@ -4,58 +4,47 @@
     style="@style/Widget"
     android:orientation="vertical">
 
+    <LinearLayout style="@style/WidgetHead">
+
+        <ImageView style="@style/WidgetLogo" />
+        <TextView
+            android:id="@+id/water_title"
+            style="@style/WidgetText.Title"
+            android:text="Water" />
+    </LinearLayout>
+    <TextView style="@style/WidgetGap" />
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <ImageView
-            android:layout_width="18dp"
-            android:layout_height="18dp"
-            android:layout_marginEnd="6dp"
-            android:contentDescription="@string/app_name"
-            android:src="@drawable/ic_anvil_widget_mark" />
         <TextView
-            android:id="@+id/water_title"
-            style="@style/WidgetText.Eyebrow"
+            android:id="@+id/water_now"
+            style="@style/WidgetText.Big"
+            android:textSize="29sp"
+            android:text="1.5 L" />
+        <TextView
+            android:id="@+id/water_target"
+            style="@style/WidgetText"
             android:layout_width="0dp"
+            android:layout_marginStart="6dp"
             android:layout_weight="1"
-            android:textColor="#7CB3D6"
-            android:text="Water" />
+            android:text="of 2.8 L" />
     </LinearLayout>
-    <TextView
-        android:id="@+id/water_now"
-        style="@style/WidgetText.Big"
-        android:layout_marginTop="6dp"
-        android:textSize="34sp"
-        android:text="1.5 L" />
-    <TextView
-        android:id="@+id/water_target"
-        style="@style/WidgetText"
-        android:layout_marginTop="1dp"
-        android:text="of 2.8 L" />
-
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:visibility="invisible" />
-
     <ProgressBar
         android:id="@+id/water_bar"
         style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent"
         android:layout_height="6dp"
-        android:layout_marginBottom="8dp"
+        android:layout_marginTop="6dp"
         android:max="100"
         android:progress="54"
         android:progressDrawable="@drawable/widget_progress_water" />
-
+    <TextView style="@style/WidgetGap" />
     <TextView
         android:id="@+id/water_add"
         style="@style/WidgetButton"
         android:layout_width="match_parent"
-        android:layout_height="32dp"
+        android:background="@drawable/widget_pill_water"
         android:text="+ 250 ml" />
 </LinearLayout>

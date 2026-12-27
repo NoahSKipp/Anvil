@@ -4,36 +4,25 @@
     style="@style/Widget"
     android:orientation="vertical">
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+    <LinearLayout style="@style/WidgetHead">
 
-        <ImageView
-            android:layout_width="18dp"
-            android:layout_height="18dp"
-            android:layout_marginEnd="6dp"
-            android:contentDescription="@string/app_name"
-            android:src="@drawable/ic_anvil_widget_mark" />
+        <ImageView style="@style/WidgetLogo" />
         <TextView
             android:id="@+id/next_eyebrow"
-            style="@style/WidgetText.Eyebrow"
-            android:layout_width="0dp"
-            android:layout_weight="1"
+            style="@style/WidgetText.Title"
             android:text="Next up" />
         <TextView
             android:id="@+id/next_position"
             style="@style/WidgetText"
+            android:layout_marginStart="8dp"
             android:text="Day 2 of 4" />
     </LinearLayout>
-
+    <TextView style="@style/WidgetGap" />
     <TextView
         android:id="@+id/next_title"
         style="@style/WidgetText.Big"
         android:layout_width="match_parent"
-        android:layout_marginTop="7dp"
-        android:textSize="25sp"
+        android:textSize="28sp"
         android:text="Push day" />
     <TextView
         android:id="@+id/next_preview"
@@ -41,13 +30,7 @@
         android:layout_width="match_parent"
         android:layout_marginTop="4dp"
         android:text="Bench Press · Overhead Press · Dips" />
-
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:visibility="invisible" />
-
+    <TextView style="@style/WidgetGap" />
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -60,7 +43,6 @@
             android:layout_width="0dp"
             android:layout_marginEnd="8dp"
             android:layout_weight="1"
-            android:textColor="#EDEFEA"
             android:text="5 exercises · 18 sets" />
         <TextView
             android:id="@+id/next_start"

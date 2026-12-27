@@ -453,21 +453,14 @@ object WidgetDataStore {
         else "${DecimalFormat("0.0#", DecimalFormatSymbols(locale)).format(ml / 1000.0)} L"
 
     fun formatWaterLocalized(waterMl: Double, targetMl: Double, waterUnit: String, locale: Locale): String {
-        val label = if (isGerman(locale)) "Wasser" else "Water"
         return if (waterUnit == "oz") {
             val cur = Math.round(waterMl / 29.5735)
             val tgt = Math.round(targetMl / 29.5735)
-            "$label: $cur / $tgt oz"
+            "$cur / $tgt oz"
         } else {
             val df = DecimalFormat("0.0", DecimalFormatSymbols(locale))
-            "$label: ${df.format(waterMl / 1000.0)} / ${df.format(targetMl / 1000.0)} L"
+            "${df.format(waterMl / 1000.0)} / ${df.format(targetMl / 1000.0)} L"
         }
-    }
-
-    fun formatShortTime(epochMs: Long): String {
-        if (epochMs <= 0L) return "Tap to sync"
-        val time: LocalTime = Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()).toLocalTime()
-        return time.format(DateTimeFormatter.ofPattern("HH:mm"))
     }
 
     fun buildActionPendingIntent(context: Context, action: String, requestCode: Int): PendingIntent {

@@ -8,27 +8,16 @@
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="match_parent"
-        android:layout_marginEnd="10dp"
+        android:layout_marginEnd="12dp"
         android:layout_weight="0.6"
         android:orientation="vertical">
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+        <LinearLayout style="@style/WidgetHead">
 
-            <ImageView
-                android:layout_width="18dp"
-                android:layout_height="18dp"
-                android:layout_marginEnd="6dp"
-                android:contentDescription="@string/app_name"
-                android:src="@drawable/ic_anvil_widget_mark" />
+            <ImageView style="@style/WidgetLogo" />
             <TextView
                 android:id="@+id/cal_month_title"
-                style="@style/WidgetText.Eyebrow"
-                android:layout_width="0dp"
-                android:layout_weight="1"
+                style="@style/WidgetText.Title"
                 android:text="December" />
         </LinearLayout>
 

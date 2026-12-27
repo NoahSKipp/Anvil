@@ -177,16 +177,17 @@ struct SignedIn<Content: View>: View {
 
 struct Pill: View {
     let text: String
-    var filled = false
+    /// Color of the button; without one it stays in the background
+    var fill: Color?
 
     var body: some View {
         Text(text)
             .font(.footnote.weight(.semibold))
             .lineLimit(1).minimumScaleFactor(0.8)
-            .padding(.horizontal, 10).padding(.vertical, 7)
+            .padding(.horizontal, 13).padding(.vertical, 8)
             .frame(maxWidth: .infinity)
-            .background(filled ? Color.ember : Color.raised, in: RoundedRectangle(cornerRadius: 10))
-            .foregroundStyle(filled ? Color.slate : Color.chalk)
+            .background(fill ?? Color.raised, in: RoundedRectangle(cornerRadius: 12))
+            .foregroundStyle(fill == nil ? Color.chalk : Color.slate)
     }
 }
 
@@ -238,7 +239,7 @@ struct CalendarView: View {
             Figure(value: Copy.volume(month.totalVolumeKg, entry.snapshot.weightUnit), label: Copy.pick("volume", "Volumen")),
         ]
         if family == .systemLarge {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 14) {
                 Heading(text: title)
                 HStack {
                     ForEach(figures.indices, id: \.self) { i in figures[i].frame(maxWidth: .infinity, alignment: .leading) }
@@ -257,8 +258,9 @@ struct CalendarView: View {
 /// The logo, from the same drawing as on Android
 struct AnvilMark: Shape {
     func path(in rect: CGRect) -> Path {
-        let scale = min(rect.width, rect.height) / 320
-        func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * scale, y: rect.minY + y * scale) }
+        // Drawn on a 320 square; the anvil itself is 280.5 by 170, starting at (19.5, 75)
+        let scale = min(rect.width / 280.5, rect.height / 170)
+        func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + (x - 19.5) * scale, y: rect.minY + (y - 75) * scale) }
         var path = Path()
         path.move(to: at(102, 75))
         path.addLine(to: at(292, 75))
@@ -299,30 +301,55 @@ struct AnvilMark: Shape {
 
 struct Logo: View {
     var body: some View {
-        AnvilMark().fill(Color.chalk).frame(width: 17, height: 17).accessibilityHidden(true)
+        AnvilMark().fill(Color.ember).frame(width: 21, height: 12.7).accessibilityHidden(true)
     }
 }
 
-/// The logo and what the widget is about
-struct Heading: View {
+/// Every widget starts the same: the logo at the top left, then what it is about
+struct Heading<Detail: View>: View {
     let text: String
-    var color = Color.ember
+    @ViewBuilder let detail: Detail
 
     var body: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: 7) {
             Logo()
-            Text(text).font(.caption.weight(.semibold)).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.7)
+            Text(text).font(.caption.weight(.semibold)).foregroundStyle(Color.chalk).lineLimit(1).minimumScaleFactor(0.7)
+            Spacer(minLength: 0)
+            detail.font(.caption).foregroundStyle(Color.chalkMuted).lineLimit(1)
         }
+    }
+}
+
+extension Heading where Detail == EmptyView {
+    init(text: String) { self.init(text: text) { EmptyView() } }
+}
+
+/// A large number with its unit on the same line
+struct Hero: View {
+    let value: String
+    let label: String
+    var color = Color.chalk
+    var detail = ""
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(value).font(.number(30)).monospacedDigit().foregroundStyle(color).minimumScaleFactor(0.7)
+            Text(label).font(.caption).foregroundStyle(Color.chalkMuted).minimumScaleFactor(0.7)
+            Spacer(minLength: 0)
+            Text(detail).font(.caption).monospacedDigit().foregroundStyle(Color.chalkMuted)
+        }
+        .lineLimit(1)
     }
 }
 
 struct Figure: View {
     let value: String
     let label: String
+    var size: CGFloat = 22
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(value).font(.number(24)).foregroundStyle(Color.chalk).lineLimit(1).minimumScaleFactor(0.6)
+            Text(value).font(.number(size)).foregroundStyle(Color.chalk).lineLimit(1).minimumScaleFactor(0.6)
             Text(label).font(.system(size: 10)).foregroundStyle(Color.chalkMuted).lineLimit(1)
         }
     }
@@ -337,11 +364,11 @@ struct Figures: View {
         VStack(alignment: .leading, spacing: 0) {
             Heading(text: title)
             ForEach(figures.indices, id: \.self) { i in
-                Spacer(minLength: 0)
+                Spacer(minLength: 4)
                 figures[i]
             }
         }
-        .frame(width: 98, alignment: .leading)
+        .frame(width: 104, alignment: .leading)
         .frame(maxHeight: .infinity, alignment: .top)
     }
 }
@@ -450,21 +477,20 @@ struct NextUpView: View {
     var body: some View {
         let now = shown
         VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Heading(text: now.eyebrow)
-                Spacer(minLength: 4)
+            Heading(text: now.eyebrow) {
                 if family != .systemSmall, let day = entry.plan, day.total > 1 {
-                    Text(Copy.pick("Day \(day.position) of \(day.total)", "Tag \(day.position) von \(day.total)")).font(.caption).foregroundStyle(Color.chalkMuted)
+                    Text(Copy.pick("Day \(day.position) of \(day.total)", "Tag \(day.position) von \(day.total)"))
                 }
             }
-            Text(now.title).font(.number(26)).foregroundStyle(Color.chalk).lineLimit(family == .systemSmall ? 2 : 1).minimumScaleFactor(0.7)
+            Spacer(minLength: 0)
+            Text(now.title).font(.number(30)).foregroundStyle(Color.chalk).lineLimit(family == .systemSmall ? 2 : 1).minimumScaleFactor(0.6)
             Text(now.preview).font(.caption).foregroundStyle(Color.chalkMuted).lineLimit(family == .systemSmall ? 2 : 1)
             Spacer(minLength: 0)
             HStack {
-                Text(now.detail).font(.caption.weight(.medium)).foregroundStyle(Color.chalk).lineLimit(1).minimumScaleFactor(0.7)
+                Text(now.detail).font(.caption).foregroundStyle(Color.chalkMuted).lineLimit(1).minimumScaleFactor(0.7)
                 Spacer(minLength: 4)
                 if family != .systemSmall, let id = now.routineId {
-                    Link(destination: DeepLink.url("start_routine:\(id)")) { Pill(text: "Start", filled: true).frame(width: 84) }
+                    Link(destination: DeepLink.url("start_routine:\(id)")) { Pill(text: "Start", fill: .ember).fixedSize() }
                 }
             }
         }
@@ -544,13 +570,13 @@ struct WaterView: View {
     var body: some View {
         let day = entry.day
         let unit = entry.snapshot.waterUnit
-        VStack(alignment: .leading, spacing: 2) {
-            Heading(text: Copy.pick("Water", "Wasser"), color: .water)
-            Text(Copy.waterAmount(day.waterMl, unit)).font(.number(34)).foregroundStyle(Color.chalk).lineLimit(1).minimumScaleFactor(0.7)
-            Text(Copy.pick("of ", "von ") + Copy.waterAmount(day.waterTargetMl, unit)).font(.caption2).foregroundStyle(Color.chalkMuted)
-            Spacer(minLength: 4)
+        VStack(alignment: .leading, spacing: 7) {
+            Heading(text: Copy.pick("Water", "Wasser"))
+            Spacer(minLength: 0)
+            Hero(value: Copy.waterAmount(day.waterMl, unit), label: Copy.pick("of ", "von ") + Copy.waterAmount(day.waterTargetMl, unit))
             Bar(value: day.waterMl, target: day.waterTargetMl, color: .water, height: 6)
-            Pill(text: unit == "oz" ? "+ 8 oz" : "+ 250 ml", filled: true).padding(.top, 6)
+            Spacer(minLength: 0)
+            Pill(text: unit == "oz" ? "+ 8 oz" : "+ 250 ml", fill: .water)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
@@ -581,63 +607,60 @@ struct NutritionView: View {
     var body: some View {
         let day = entry.day
         let left = day.caloriesTarget - day.calories
-        VStack(alignment: .leading, spacing: family == .systemSmall ? 6 : 9) {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(Copy.whole(day.calories)).font(.number(28)).monospacedDigit().foregroundStyle(Color.chalk)
+        VStack(alignment: .leading, spacing: 6) {
+            Heading(text: Copy.pick("Nutrition", "Ernährung")) {
                 if family != .systemSmall {
-                    Text("/ \(Copy.whole(day.caloriesTarget)) kcal").font(.caption).foregroundStyle(Color.chalkMuted)
-                }
-                Spacer(minLength: 4)
-                // The middle of the logo and of the button go to the middle of the number
-                Logo().alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 10 }
-                if family != .systemSmall {
-                    Link(destination: DeepLink.url("quick_food")) {
-                        Image(systemName: "plus").font(.system(size: 14, weight: .bold)).foregroundStyle(Color.slate)
-                            .frame(width: 30, height: 30).background(Color.ember, in: RoundedRectangle(cornerRadius: 9))
+                    HStack(spacing: 4) {
+                        Image(systemName: "drop.fill").foregroundStyle(Color.water).imageScale(.small)
+                        Text(Copy.water(day, entry.snapshot.waterUnit)).monospacedDigit()
                     }
-                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 10 }
-                    .padding(.leading, 4)
                 }
             }
-            Text(left >= 0
-                ? Copy.pick("\(Copy.whole(left)) kcal left", "\(Copy.whole(left)) kcal übrig")
-                : Copy.pick("\(Copy.whole(-left)) kcal over", "\(Copy.whole(-left)) kcal drüber"))
-                .font(.caption.weight(.medium)).foregroundStyle(left >= 0 ? Color.chalkMuted : Color.over)
+            Spacer(minLength: 0)
+            Hero(
+                value: Copy.whole(abs(left)),
+                label: left >= 0 ? Copy.pick("kcal left", "kcal übrig") : Copy.pick("kcal over", "kcal drüber"),
+                color: left >= 0 ? .chalk : .over,
+                detail: family == .systemSmall ? "" : "\(Copy.whole(day.calories)) / \(Copy.whole(day.caloriesTarget))"
+            )
             Bar(value: day.calories, target: day.caloriesTarget, color: left >= 0 ? .ember : .over, height: 6)
+            Spacer(minLength: 0)
             if family == .systemSmall {
-                Spacer(minLength: 0)
-                row("P", day.protein, day.proteinTarget, .protein)
-                row(Copy.pick("C", "K"), day.carbs, day.carbsTarget, .carbs)
-                row("F", day.fat, day.fatTarget, .fat)
+                VStack(spacing: 2) {
+                    row("Protein", day.protein, day.proteinTarget)
+                    row(Copy.pick("Carbs", "Kohlenh."), day.carbs, day.carbsTarget)
+                    row(Copy.pick("Fat", "Fett"), day.fat, day.fatTarget)
+                }
             } else {
-                HStack(spacing: 12) {
+                HStack(alignment: .bottom, spacing: 12) {
                     macro("Protein", day.protein, day.proteinTarget, .protein)
                     macro(Copy.pick("Carbs", "Kohlenh."), day.carbs, day.carbsTarget, .carbs)
                     macro(Copy.pick("Fat", "Fett"), day.fat, day.fatTarget, .fat)
+                    Link(destination: DeepLink.url("quick_food")) { Pill(text: Copy.pick("+ Meal", "+ Essen"), fill: .ember).fixedSize() }
                 }
-                HStack(spacing: 5) {
-                    Image(systemName: "drop.fill").foregroundStyle(Color.water)
-                    Text(Copy.water(day, entry.snapshot.waterUnit)).foregroundStyle(Color.chalkMuted).monospacedDigit()
-                }
-                .font(.caption2)
             }
         }
     }
 
-    private func row(_ name: String, _ value: Double, _ target: Double, _ color: Color) -> some View {
-        HStack(spacing: 6) {
-            Text(name).font(.caption2.bold()).foregroundStyle(Color.chalkMuted).frame(width: 10)
-            Bar(value: value, target: target, color: color)
-            Text("\(Copy.whole(value))g").font(.caption2).monospacedDigit().foregroundStyle(Color.chalk).frame(width: 36, alignment: .trailing)
+    private func amount(_ value: Double, _ target: Double) -> Text {
+        Text(Copy.whole(value)).fontWeight(.semibold) + Text(" / \(Copy.whole(target))g").foregroundColor(.chalkMuted)
+    }
+
+    private func row(_ name: String, _ value: Double, _ target: Double) -> some View {
+        HStack {
+            Text(name).foregroundStyle(Color.chalkMuted)
+            Spacer(minLength: 4)
+            amount(value, target).monospacedDigit().foregroundStyle(Color.chalk)
         }
+        .font(.caption2).lineLimit(1).minimumScaleFactor(0.8)
     }
 
     private func macro(_ name: String, _ value: Double, _ target: Double, _ color: Color) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(name).font(.caption2).foregroundStyle(Color.chalkMuted)
-            Text("\(Copy.whole(value)) / \(Copy.whole(target))g").font(.caption.weight(.semibold)).monospacedDigit()
+            amount(value, target).font(.caption).monospacedDigit()
                 .foregroundStyle(Color.chalk).lineLimit(1).minimumScaleFactor(0.7)
-            Bar(value: value, target: target, color: color)
+            Bar(value: value, target: target, color: color, height: 4)
         }
     }
 }
@@ -663,26 +686,24 @@ struct QuickActionsView: View {
     var body: some View {
         let month = entry.month
         let left = entry.day.caloriesTarget - entry.day.calories
-        VStack(alignment: .leading, spacing: 3) {
-            HStack {
-                Text(Copy.pick("\(month.streakDays) day streak", "\(month.streakDays) \(month.streakDays == 1 ? "Tag" : "Tage") Serie"))
-                    .font(.title3.bold()).foregroundStyle(Color.chalk)
-                Spacer(minLength: 4)
-                Logo()
+        let count = month.workoutCount
+        let figures = [
+            Figure(value: "\(month.streakDays)", label: Copy.pick("day streak", month.streakDays == 1 ? "Tag Serie" : "Tage Serie"), size: 24),
+            Figure(value: "\(count)", label: Copy.pick("workout\(count == 1 ? "" : "s") this month", "Workout\(count == 1 ? "" : "s") im Monat"), size: 24),
+            Figure(value: Copy.whole(abs(left)), label: left >= 0 ? Copy.pick("kcal left", "kcal übrig") : Copy.pick("kcal over", "kcal drüber"), size: 24),
+        ]
+        VStack(alignment: .leading, spacing: 0) {
+            Heading(text: Copy.pick("Today", "Heute")) {
+                Text(entry.date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
             }
-            Text(Copy.pick(
-                "\(month.workoutCount) workout\(month.workoutCount == 1 ? "" : "s") this month",
-                "\(month.workoutCount) Workout\(month.workoutCount == 1 ? "" : "s") diesen Monat"
-            ))
-            .font(.caption).foregroundStyle(Color.chalkMuted)
-            Text(left >= 0
-                ? Copy.pick("\(Copy.whole(left)) kcal left today", "Heute \(Copy.whole(left)) kcal übrig")
-                : Copy.pick("\(Copy.whole(-left)) kcal over today", "Heute \(Copy.whole(-left)) kcal drüber"))
-                .font(.caption).foregroundStyle(left >= 0 ? Color.chalkMuted : Color.over)
-            Spacer(minLength: 6)
+            Spacer(minLength: 0)
+            HStack {
+                ForEach(figures.indices, id: \.self) { i in figures[i].frame(maxWidth: .infinity, alignment: .leading) }
+            }
+            Spacer(minLength: 0)
             HStack(spacing: 10) {
-                Link(destination: DeepLink.url("start_workout")) { Pill(text: "+ Workout", filled: true) }
-                Link(destination: DeepLink.url("quick_food")) { Pill(text: Copy.pick("+ Meal", "+ Mahlzeit")) }
+                Link(destination: DeepLink.url("start_workout")) { Pill(text: "+ Workout", fill: .ember) }
+                Link(destination: DeepLink.url("quick_food")) { Pill(text: Copy.pick("+ Meal", "+ Essen")) }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

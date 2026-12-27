@@ -108,6 +108,6 @@ struct RestButtons: View {
 
     @available(iOS 17.0, *)
     private func button(_ title: String, _ action: String, filled: Bool = false) -> some View {
-        Button(intent: RestActionIntent(action)) { Pill(text: title, filled: filled) }.buttonStyle(.plain)
+        Button(intent: RestActionIntent(action)) { Pill(text: title, fill: filled ? .ember : nil) }.buttonStyle(.plain)
     }
 }
