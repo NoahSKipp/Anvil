@@ -1,11 +1,18 @@
 import { useState } from "react";
 import { Settings2 } from "lucide-react";
 import { skipSlot } from "../../lib/rotation";
+import type { Routine } from "../../lib/types";
 import { useActiveWorkoutStore } from "../../stores/active-workout-store";
 import { useAuthStore } from "../../stores/auth-store";
 import { Button, Card, Skeleton, cn, useToast } from "../ui/primitives";
 import { RotationSetupModal } from "./RotationSetupModal";
 import { useRotation } from "./useRotation";
+
+function counted(routine: Routine): string {
+  const exercises = routine.exercises.length;
+  const sets = routine.exercises.reduce((sum, e) => sum + e.sets.length, 0);
+  return `${exercises} exercise${exercises === 1 ? "" : "s"} · ${sets} set${sets === 1 ? "" : "s"}`;
+}
 
 /** "Next up" from the user's routine rotation. Empty until a rotation is set up. */
 export function RotationCard({ className, compact = false }: { className?: string; compact?: boolean }) {
@@ -73,7 +80,7 @@ export function RotationCard({ className, compact = false }: { className?: strin
     detail = `Next: ${nextLabel}`;
   } else {
     title = cur?.name ?? "Deleted routine";
-    detail = cur ? `${cur.exercises.length} exercises · ${cur.exercises.reduce((s, e) => s + e.sets.length, 0)} sets` : "This routine was deleted. Edit the rotation.";
+    detail = cur ? counted(cur) : "This routine was deleted. Edit the rotation.";
     if (state.resetToday) detail = `Rotation restarted. ${detail}`;
     canStart = Boolean(cur);
   }
