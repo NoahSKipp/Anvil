@@ -350,7 +350,7 @@ struct Figure: View {
     var body: some View {
         VStack(alignment: .leading, spacing: -2) {
             Text(value).font(.number(size)).foregroundStyle(Color.chalk).lineLimit(1).minimumScaleFactor(0.6)
-            Text(label).font(.system(size: 10)).foregroundStyle(Color.chalkMuted).lineLimit(1)
+            Text(label).font(.system(size: 10)).foregroundStyle(Color.chalkMuted).lineLimit(1).minimumScaleFactor(0.7)
         }
     }
 }
