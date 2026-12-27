@@ -58,6 +58,9 @@ export function blankDay(date: string, like: DayNutrition): DayNutrition {
     day_type_source: "default",
     burned_calories_kcal: 0,
     active_calories_kcal: 0,
+    total_burned_kcal: 0,
+    workout_burned_kcal: 0,
+    health_synced: false,
     // Yesterday's activity does not raise today's goal
     target: { ...like.target, calories_kcal: like.target.calories_kcal - (like.burned_calories_kcal ?? 0) },
     totals: none,

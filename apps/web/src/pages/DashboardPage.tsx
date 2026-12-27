@@ -50,6 +50,7 @@ import {
 import { apiGet, apiPost, apiPut } from "../lib/api";
 import { HOLD_CLASS, HoldToSort, LIFTED_CLASS, holdListeners } from "../components/layout/HoldToSort";
 import { useBackHandler } from "../lib/back-navigation";
+import { burnedOn } from "../lib/burned";
 import { maybeAutoWriteHydration } from "../lib/health-connect";
 import { breakLabel, useMyBreak } from "../lib/breaks";
 import { HEALTH_APP } from "../lib/platform";
@@ -455,7 +456,7 @@ export function DashboardPage({
               </button>
             )}
             {day ? (
-              <MacroRings totals={day.totals} target={day.target} burnedKcal={day.active_calories_kcal ?? day.burned_calories_kcal} burnedCounts={Boolean(day.burned_calories_kcal)} />
+              <MacroRings totals={day.totals} target={day.target} burned={burnedOn(day)} />
             ) : (
               <div className="flex h-36 items-center gap-4" aria-label="Loading today's targets">
                 <Skeleton className="h-28 w-28 shrink-0 rounded-full" />

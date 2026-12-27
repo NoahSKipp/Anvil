@@ -5,7 +5,7 @@ import { buildApp } from "../app.js";
 import { closeDb, getDb } from "../db/client.js";
 import { runMigrations } from "../db/migrate.js";
 import { seedDatabase } from "../db/seed.js";
-import { healthConnectDaily, users } from "../db/schema.js";
+import { healthConnectDaily, users, workouts } from "../db/schema.js";
 
 let app: FastifyInstance;
 const stamp = Date.now();
@@ -178,6 +178,19 @@ describe("burned calories opt-in", () => {
     expect(on.burned_calories_kcal).toBe(450);
     expect(on.active_calories_kcal).toBe(450);
     expect(on.target.calories_kcal).toBe(off.target.calories_kcal + 450);
+  });
+
+  it("falls back to the total and to workouts without raising the goal", async () => {
+    const date = "2026-01-16";
+    const at = new Date(`${date}T12:00:00Z`);
+    await getDb().insert(healthConnectDaily).values({ userId: ids[1], recordedDate: date, activeCaloriesKcal: 0, totalCaloriesKcal: 2100 });
+    await getDb()
+      .insert(workouts)
+      .values({ userId: ids[1], title: "Run", status: "completed", startTime: at, endTime: at, timeZone: "UTC", activeCaloriesKcal: 180 });
+    const get = async (d: string) =>
+      (await app.inject({ method: "GET", url: `/api/v1/nutrition/logs?from=${d}`, headers: h(1) })).json().days[0];
+    expect(await get(date)).toMatchObject({ active_calories_kcal: 0, burned_calories_kcal: 0, workout_burned_kcal: 180, total_burned_kcal: 2100, health_synced: true });
+    expect(await get("2026-01-17")).toMatchObject({ workout_burned_kcal: 0, total_burned_kcal: 0, health_synced: false });
   });
 });
 

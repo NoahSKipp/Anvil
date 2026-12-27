@@ -321,6 +321,12 @@ export interface DayNutrition {
   burned_calories_kcal?: number;
   /** Burned calories from health sync, always. A server before 0.57 leaves it out. */
   active_calories_kcal?: number;
+  /** Everything burned, also at rest. A server before 0.57.2 leaves out this and the next two. */
+  total_burned_kcal?: number;
+  /** From the workouts of the day, when health sync has no active calories */
+  workout_burned_kcal?: number;
+  /** Health sync has sent something for this day */
+  health_synced?: boolean;
   target: {
     calories_kcal: number;
     protein_g: number;

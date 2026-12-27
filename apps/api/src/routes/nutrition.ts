@@ -178,6 +178,17 @@ async function resolveBaseGoal(db: Database, userId: string, date: string) {
   };
 }
 
+async function burnedInWorkouts(db: Database, userId: string, date: string): Promise<number> {
+  const span = daySpan(date, date);
+  const near = await db
+    .select({ startTime: workouts.startTime, endTime: workouts.endTime, timeZone: workouts.timeZone, kcal: workouts.activeCaloriesKcal })
+    .from(workouts)
+    .where(
+      and(eq(workouts.userId, userId), eq(workouts.status, "completed"), gte(workouts.startTime, span.gte), lt(workouts.startTime, span.lt))
+    );
+  return near.filter((w) => workoutDay(w) === date).reduce((sum, w) => sum + (w.kcal ?? 0), 0);
+}
+
 /**
  * Goal for a date, topped up with the active calories from health sync if the user wants that.
  * `active_calories_kcal` always tells what was burned; `burned_calories_kcal` only what was added to the goal.
@@ -190,16 +201,23 @@ async function resolveGoalForDate(db: Database, userId: string, date: string) {
     .where(eq(users.id, userId))
     .limit(1);
   const [hc] = await db
-    .select({ active: healthConnectDaily.activeCaloriesKcal })
+    .select({ active: healthConnectDaily.activeCaloriesKcal, total: healthConnectDaily.totalCaloriesKcal })
     .from(healthConnectDaily)
     .where(and(eq(healthConnectDaily.userId, userId), eq(healthConnectDaily.recordedDate, date)))
     .limit(1);
   const burned = Math.max(0, Math.round(hc?.active ?? 0));
-  if (!u?.add) return { ...base, burned_calories_kcal: 0, active_calories_kcal: burned };
+  const activity = {
+    active_calories_kcal: burned,
+    // Some watches write only the total, others only the workouts: shown when nothing better is known
+    total_burned_kcal: Math.max(0, Math.round(hc?.total ?? 0)),
+    workout_burned_kcal: burned > 0 ? 0 : await burnedInWorkouts(db, userId, date),
+    health_synced: Boolean(hc),
+  };
+  if (!u?.add) return { ...base, ...activity, burned_calories_kcal: 0 };
   return {
     ...base,
+    ...activity,
     burned_calories_kcal: burned,
-    active_calories_kcal: burned,
     target: { ...base.target, calories_kcal: base.target.calories_kcal + burned },
   };
 }

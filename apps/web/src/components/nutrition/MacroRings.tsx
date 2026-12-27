@@ -1,5 +1,6 @@
 import { Flame } from "lucide-react";
 import { useAppearance } from "../../lib/appearance";
+import type { BurnedLine } from "../../lib/burned";
 import { cn } from "../ui/primitives";
 
 const RING_R = 58;
@@ -62,13 +63,10 @@ function ProgressBar({
 export function MacroRings({
   totals,
   target,
-  burnedKcal = 0,
-  burnedCounts = false,
+  burned: burnedLine,
 }: {
-  /** From health sync, also when it isn't added to the goal */
-  burnedKcal?: number;
-  /** The goal already contains the burned calories */
-  burnedCounts?: boolean;
+  /** See `burnedOn` */
+  burned?: BurnedLine | null;
   totals: {
     calories_kcal: number;
     protein_g: number;
@@ -113,13 +111,13 @@ export function MacroRings({
     </div>
   );
 
-  const burned = burnedKcal > 0 && (
+  const burned = burnedLine && (
     <div className="mt-3 flex items-center gap-2 border-t border-ink/[0.06] pt-3 text-sm">
       <Flame className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-      <span className="text-ink">
-        <span className="font-stat text-lg font-bold leading-none">{Math.round(burnedKcal).toLocaleString()}</span> kcal burned
+      <span className="shrink-0 text-ink">
+        <span className="font-stat text-lg font-bold leading-none">{burnedLine.kcal.toLocaleString()}</span> {burnedLine.label}
       </span>
-      <span className="ml-auto text-right text-xs text-ink-muted">{burnedCounts ? "Added to your goal" : "Not added to your goal"}</span>
+      <span className="ml-auto text-right text-xs text-ink-muted">{burnedLine.note}</span>
     </div>
   );
 

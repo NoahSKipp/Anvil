@@ -29,6 +29,7 @@ import {
   type MealSlot,
 } from "@anvil/shared";
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from "../lib/api";
+import { burnedOn } from "../lib/burned";
 import { maybeAutoWriteHydration, maybeAutoWriteWeight } from "../lib/health-connect";
 import type { BodyMetric, DayNutrition, FoodItem, NutritionLogEntry } from "../lib/types";
 import { useToday } from "../lib/local-day";
@@ -320,7 +321,7 @@ export function NutritionPage({
 
   const SECTION_RINGS = day ? (
     <Card className="p-5">
-      <MacroRings totals={day.totals} target={day.target} burnedKcal={day.active_calories_kcal ?? day.burned_calories_kcal} burnedCounts={Boolean(day.burned_calories_kcal)} />
+      <MacroRings totals={day.totals} target={day.target} burned={burnedOn(day)} />
     </Card>
   ) : null;
 
