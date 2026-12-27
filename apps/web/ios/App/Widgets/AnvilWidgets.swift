@@ -588,13 +588,15 @@ struct NutritionView: View {
                     Text("/ \(Copy.whole(day.caloriesTarget)) kcal").font(.caption).foregroundStyle(Color.chalkMuted)
                 }
                 Spacer(minLength: 4)
-                // Shapes have no baseline: the middle of the logo goes to the middle of the number
+                // The middle of the logo and of the button go to the middle of the number
                 Logo().alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 10 }
                 if family != .systemSmall {
                     Link(destination: DeepLink.url("quick_food")) {
                         Image(systemName: "plus").font(.system(size: 14, weight: .bold)).foregroundStyle(Color.slate)
                             .frame(width: 30, height: 30).background(Color.ember, in: RoundedRectangle(cornerRadius: 9))
                     }
+                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 10 }
+                    .padding(.leading, 4)
                 }
             }
             Text(left >= 0
