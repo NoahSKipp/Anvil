@@ -55,14 +55,14 @@
 
         <TextView
             android:id="@+id/nut_quick_add"
-            android:layout_width="22dp"
-            android:layout_height="22dp"
-            android:background="@drawable/widget_day_active_circle"
+            android:layout_width="26dp"
+            android:layout_height="26dp"
+            android:background="@drawable/widget_button_round"
             android:gravity="center"
             android:includeFontPadding="false"
             android:text="+"
-            android:textColor="#EDEFEA"
-            android:textSize="15sp" />
+            android:textColor="#1B2023"
+            android:textSize="17sp" />
     </LinearLayout>
 
     <!-- Calories Row -->
@@ -77,11 +77,12 @@
             android:id="@+id/nut_cal_main"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:fontFamily="sans-serif-medium"
+            android:fontFamily="sans-serif-condensed"
+            android:textStyle="bold"
             android:includeFontPadding="false"
             android:text="1,840"
             android:textColor="#EDEFEA"
-            android:textSize="19sp" />
+            android:textSize="26sp" />
 
         <TextView
             android:id="@+id/nut_cal_target"
@@ -117,7 +118,7 @@
         android:layout_marginTop="5dp"
         android:max="100"
         android:progress="76"
-        android:progressDrawable="@drawable/widget_progress_blue" />
+        android:progressDrawable="@drawable/widget_progress_ember" />
 
     <!-- 3-Column Macro Progress -->
     <LinearLayout

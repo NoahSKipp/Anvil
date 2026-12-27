@@ -3,15 +3,20 @@ import { todayIsoDate } from "@anvil/shared";
 import { workoutStartDay } from "./local-day";
 import { apiGet, getStoredToken } from "./api";
 import { getPublicBaseUrl, isNativeApp } from "./platform";
-import type { DayNutrition, User, Workout } from "./types";
+import { addDays } from "./rotation";
+import type { DayNutrition, Routine, User, Workout } from "./types";
+import { mondayOf, planAhead, weekTraining } from "./widget-data";
 
-export type AndroidWidgetType = "calendar" | "nutrition" | "quick_actions";
+export type AndroidWidgetType = "calendar" | "nutrition" | "quick_actions" | "next_up" | "week" | "water";
 export type AndroidWidgetAction =
   | "open_workout"
   | "open_nutrition"
   | "start_workout"
   | "quick_food"
-  | "open_notifications";
+  | "add_water"
+  | "open_notifications"
+  /** With the routine to start */
+  | `start_routine:${string}`;
 
 export interface AndroidWidgetStatus {
   pinSupported: boolean;
@@ -20,6 +25,10 @@ export interface AndroidWidgetStatus {
   calendarCount: number;
   nutritionCount: number;
   quickActionsCount: number;
+  /** These three are missing in apps before 0.57. */
+  nextUpCount?: number;
+  weekCount?: number;
+  waterCount?: number;
   lastUpdatedMs: number;
 }
 
@@ -56,21 +65,23 @@ export async function syncAndroidWidgets(user: User | null | undefined): Promise
   const now = new Date();
   const year = now.getFullYear();
   const month = now.getMonth() + 1;
-  const firstOfMonth = new Date(year, now.getMonth(), 1);
-  const lastOfMonth = new Date(year, now.getMonth() + 1, 0);
-
-  const fromDate = new Date(firstOfMonth);
-  fromDate.setDate(fromDate.getDate() - 1);
-  const toDate = new Date(lastOfMonth);
-  toDate.setDate(toDate.getDate() + 1);
   const todayStr = todayIsoDate();
+  // This month and this week, with a day to spare for workouts from another time zone
+  const [from] = [formatLocalDate(new Date(year, now.getMonth(), 1)), mondayOf(todayStr)].sort();
+  const to = formatLocalDate(new Date(year, now.getMonth() + 1, 0));
+  const rotation = user.routine_rotation ?? null;
 
-  const [workoutsRes, analyticsRes, nutritionRes] = await Promise.allSettled([
+  const [workoutsRes, analyticsRes, nutritionRes, planRes] = await Promise.allSettled([
     apiGet<{ workouts: Workout[] }>(
-      `/api/v1/workouts?from=${formatLocalDate(fromDate)}&to=${formatLocalDate(toDate)}&status=completed&limit=100`
+      `/api/v1/workouts?from=${addDays(from, -1)}&to=${addDays(to, 1)}&status=completed&limit=100`
     ),
     apiGet<{ current_streak_days: number }>(`/api/v1/workouts/analytics/summary?days=30`),
     apiGet<{ days: DayNutrition[] }>(`/api/v1/nutrition/logs?from=${todayStr}&to=${todayStr}`),
+    rotation
+      ? Promise.all([apiGet<{ routines: Routine[] }>("/api/v1/routines"), apiGet<{ workouts: Workout[] }>("/api/v1/workouts?limit=60")]).then(
+          ([r, w]) => planAhead(rotation, r.routines, w.workouts, todayStr)
+        )
+      : [],
   ]);
 
   const workoutDaysSet = new Set<number>();
@@ -104,15 +115,22 @@ export async function syncAndroidWidgets(user: User | null | undefined): Promise
     authToken: getStoredToken() ?? "",
     weightUnit: user.weight_unit === "lb" ? "lb" : "kg",
     waterUnit: user.water_unit === "oz" ? "oz" : "ml",
-    calendar: {
-      year,
-      month,
-      workoutDays: Array.from(workoutDaysSet).sort((a, b) => a - b),
-      workoutCount,
-      totalDurationSeconds,
-      totalVolumeKg,
-      streakDays,
-    },
+    // What could not be loaded is left out: the widgets keep what they show
+    ...(workoutsRes.status === "fulfilled" && analyticsRes.status === "fulfilled"
+      ? {
+          calendar: {
+            year,
+            month,
+            workoutDays: Array.from(workoutDaysSet).sort((a, b) => a - b),
+            workoutCount,
+            totalDurationSeconds,
+            totalVolumeKg,
+            streakDays,
+          },
+          week: weekTraining(workoutsRes.value.workouts ?? [], todayStr),
+        }
+      : {}),
+    ...(planRes.status === "fulfilled" ? { plan: planRes.value } : {}),
     ...(day
       ? {
           nutrition: {
@@ -192,6 +210,8 @@ function isValidAction(val: string): val is AndroidWidgetAction {
     val === "open_nutrition" ||
     val === "start_workout" ||
     val === "quick_food" ||
+    val === "add_water" ||
+    val.startsWith("start_routine:") ||
     val === "open_notifications"
   );
 }

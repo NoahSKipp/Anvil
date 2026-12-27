@@ -21,6 +21,8 @@ class WidgetsPlugin: CAPPlugin, CAPBridgedPlugin {
             if old.authToken == next.authToken {
                 next.nutrition = next.nutrition ?? old.nutrition
                 next.calendar = next.calendar ?? old.calendar
+                next.week = next.week ?? old.week
+                next.plan = next.plan ?? old.plan
             }
             AnvilStore.save(next)
             WidgetCenter.shared.reloadAllTimelines()
@@ -46,6 +48,9 @@ class WidgetsPlugin: CAPPlugin, CAPBridgedPlugin {
                 "calendarCount": count("calendar"),
                 "nutritionCount": count("nutrition"),
                 "quickActionsCount": count("quick_actions"),
+                "nextUpCount": count("next_up"),
+                "weekCount": count("week"),
+                "waterCount": count("water"),
                 "lastUpdatedMs": AnvilStore.load().lastUpdatedMs ?? 0,
             ])
         }

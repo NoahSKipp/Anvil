@@ -5,8 +5,11 @@ import WidgetKit
 @main
 struct AnvilWidgetBundle: WidgetBundle {
     var body: some Widget {
+        NextUpWidget()
+        WeekWidget()
         CalendarWidget()
         NutritionWidget()
+        WaterWidget()
         QuickActionsWidget()
         WorkoutLiveActivity()
     }
@@ -26,6 +29,11 @@ extension Color {
     static let carbs = Color(red: 0xE5 / 255, green: 0xC1 / 255, blue: 0x5C / 255)
     static let fat = Color(red: 0x9F / 255, green: 0xB8 / 255, blue: 0x8A / 255)
     static let water = Color(red: 0x7C / 255, green: 0xB3 / 255, blue: 0xD6 / 255)
+}
+
+extension Font {
+    /// Close to the narrow letters in the app
+    static func number(_ size: CGFloat) -> Font { .system(size: size, weight: .bold).width(.condensed) }
 }
 
 extension View {
@@ -64,6 +72,19 @@ enum Copy {
         let litres = { (ml: Double) in (ml / 1000).formatted(.number.precision(.fractionLength(1))) }
         return "\(litres(day.waterMl)) / \(litres(day.waterTargetMl)) L"
     }
+
+    static func waterAmount(_ ml: Double, _ unit: String) -> String {
+        // Two places, so a glass of 250 ml always shows
+        unit == "oz" ? "\(whole(ml / 29.5735)) oz" : "\((ml / 1000).formatted(.number.precision(.fractionLength(1...2)))) L"
+    }
+
+    static func workouts(_ count: Int) -> String {
+        german ? (count == 1 ? "Workout" : "Workouts") : (count == 1 ? "workout" : "workouts")
+    }
+
+    static func streak(_ days: Int) -> String {
+        german ? "\(days) \(days == 1 ? "Tag" : "Tage") Serie" : "\(days) day streak"
+    }
 }
 
 // MARK: Data
@@ -91,6 +112,19 @@ struct AnvilEntry: TimelineEntry {
         return month
     }
 
+    var week: Snapshot.Week {
+        guard let week = snapshot.week, week.start == AnvilStore.isoDay.string(from: AnvilStore.monday(of: date)), week.seconds.count == 7 else { return .init() }
+        return week
+    }
+
+    /// The app plans a week ahead; after that the last day stays.
+    var plan: Snapshot.PlanDay? {
+        let today = AnvilStore.isoDay.string(from: date)
+        return snapshot.plan?.last { $0.date <= today } ?? snapshot.plan?.first
+    }
+
+    var trainedToday: Bool { month.workoutDays.contains(Calendar(identifier: .gregorian).component(.day, from: date)) }
+
     static var sample: AnvilEntry {
         var s = Snapshot(apiBaseUrl: "sample", authToken: "sample")
         let now = Calendar(identifier: .gregorian).dateComponents([.year, .month], from: Date())
@@ -98,6 +132,9 @@ struct AnvilEntry: TimelineEntry {
                            totalDurationSeconds: 25_200, totalVolumeKg: 48_300, streakDays: 3)
         s.nutrition = .init(date: AnvilStore.isoDay.string(from: Date()), dayType: "training", calories: 1640, caloriesTarget: 2600,
                             protein: 118, proteinTarget: 170, carbs: 172, carbsTarget: 280, fat: 48, fatTarget: 80, waterMl: 1500, waterTargetMl: 3000)
+        s.week = .init(start: AnvilStore.isoDay.string(from: AnvilStore.monday(of: Date())), seconds: [3300, 0, 2700, 0, 4200, 0, 0], workouts: 3)
+        s.plan = [.init(date: AnvilStore.isoDay.string(from: Date()), kind: "train", routineId: "sample", name: Copy.pick("Push day", "Push-Tag"), exercises: 5, sets: 18,
+                        preview: "Bench Press · Overhead Press · Dips", position: 2, total: 4, nextName: "Pull day")]
         return AnvilEntry(date: Date(), snapshot: s)
     }
 }
@@ -153,7 +190,7 @@ struct Pill: View {
             .lineLimit(1).minimumScaleFactor(0.8)
             .padding(.horizontal, 10).padding(.vertical, 7)
             .frame(maxWidth: .infinity)
-            .background(filled ? Color.chalk : Color.raised, in: RoundedRectangle(cornerRadius: 10))
+            .background(filled ? Color.ember : Color.raised, in: RoundedRectangle(cornerRadius: 10))
             .foregroundStyle(filled ? Color.slate : Color.chalk)
     }
 }
@@ -199,39 +236,47 @@ struct CalendarView: View {
 
     var body: some View {
         let title = entry.date.formatted(.dateTime.month(.wide)).capitalized
+        let month = entry.month
+        let time = Copy.duration(month.totalDurationSeconds), volume = Copy.volume(month.totalVolumeKg, entry.snapshot.weightUnit)
         if family == .systemLarge {
             VStack(alignment: .leading, spacing: 10) {
-                Text(title).font(.title3.bold()).foregroundStyle(Color.chalk)
-                MonthGrid(entry: entry, size: 15)
-                HStack { ForEach(stats, id: \.0) { stat($0) } }
+                HStack(alignment: .lastTextBaseline, spacing: 6) {
+                    Text("\(month.workoutCount)").font(.number(44)).foregroundStyle(Color.chalk)
+                    Text(Copy.workouts(month.workoutCount)).font(.subheadline).foregroundStyle(Color.chalkMuted)
+                    Spacer()
+                    Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ember)
+                }
+                MonthGrid(entry: entry, size: 14)
+                HStack { Text(time); Spacer(); Text(volume) }.font(.footnote.weight(.medium)).monospacedDigit().foregroundStyle(Color.chalk)
             }
         } else {
             HStack(spacing: 14) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(title).font(.headline).foregroundStyle(Color.chalk).lineLimit(1).minimumScaleFactor(0.7)
-                    Spacer(minLength: 0)
-                    ForEach(stats, id: \.0) { stat($0) }
-                }
-                .frame(width: 92, alignment: .leading)
+                Figures(title: title, value: "\(month.workoutCount)", label: Copy.workouts(month.workoutCount), lines: [time, volume])
                 MonthGrid(entry: entry, size: 10)
             }
         }
     }
+}
 
-    private var stats: [(String, String)] {
-        [
-            ("Workouts", "\(entry.month.workoutCount)"),
-            (Copy.pick("Duration", "Dauer"), Copy.duration(entry.month.totalDurationSeconds)),
-            (Copy.pick("Volume", "Volumen"), Copy.volume(entry.month.totalVolumeKg, entry.snapshot.weightUnit)),
-        ]
-    }
+/// The left side of a wide widget: one big number and two small lines.
+struct Figures: View {
+    let title: String
+    let value: String
+    let label: String
+    let lines: [String]
 
-    private func stat(_ item: (String, String)) -> some View {
+    var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(item.1).font(.system(size: 14, weight: .semibold)).monospacedDigit().foregroundStyle(Color.chalk).lineLimit(1).minimumScaleFactor(0.7)
-            Text(item.0).font(.system(size: 10)).foregroundStyle(Color.chalkMuted)
+            Text(title).font(.caption.weight(.semibold)).foregroundStyle(Color.ember).lineLimit(1).minimumScaleFactor(0.7)
+            Text(value).font(.number(40)).foregroundStyle(Color.chalk)
+            Text(label).font(.caption2).foregroundStyle(Color.chalkMuted)
+            Spacer(minLength: 0)
+            ForEach(lines, id: \.self) {
+                Text($0).font(.caption.weight(.medium)).monospacedDigit().foregroundStyle(Color.chalk).lineLimit(1).minimumScaleFactor(0.7)
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(width: 92, alignment: .leading)
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 }
 
@@ -246,20 +291,14 @@ struct MonthGrid: View {
         let count = calendar.range(of: .day, in: .month, for: first)?.count ?? 30
         let offset = (calendar.component(.weekday, from: first) + 5) % 7 // Monday first
         let today = calendar.component(.day, from: entry.date)
-        let names = calendar.veryShortStandaloneWeekdaySymbols
         let trained = Set(entry.month.workoutDays)
 
-        return VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                ForEach(0..<7, id: \.self) { i in
-                    Text(names[(i + 1) % 7]).font(.system(size: size - 1)).foregroundStyle(Color.chalkMuted).frame(maxWidth: .infinity)
-                }
-            }
+        return VStack(spacing: 3) {
             ForEach(0..<((offset + count + 6) / 7), id: \.self) { row in
-                HStack(spacing: 0) {
+                HStack(spacing: 3) {
                     ForEach(0..<7, id: \.self) { column in
                         let day = row * 7 + column - offset + 1
-                        cell(day >= 1 && day <= count ? day : nil, trained: trained.contains(day), today: day == today)
+                        cell(day >= 1 && day <= count ? day : nil, trained: trained.contains(day), today: day == today, past: day < today)
                     }
                 }
                 .frame(maxHeight: .infinity)
@@ -267,13 +306,184 @@ struct MonthGrid: View {
         }
     }
 
-    private func cell(_ day: Int?, trained: Bool, today: Bool) -> some View {
-        Text(day.map(String.init) ?? "")
+    /// Blocks instead of a plain calendar: orange for training, dark for days that are over
+    private func cell(_ day: Int?, trained: Bool, today: Bool, past: Bool) -> some View {
+        let block = RoundedRectangle(cornerRadius: size * 0.45)
+        return Text(day.map(String.init) ?? "")
             .font(.system(size: size, weight: trained || today ? .bold : .regular)).monospacedDigit()
-            .foregroundStyle(trained ? Color.slate : today ? Color.ember : Color.chalk)
-            .frame(width: size * 1.75, height: size * 1.6)
-            .background { if trained, day != nil { Circle().fill(Color.chalk) } }
-            .frame(maxWidth: .infinity)
+            .foregroundStyle(trained ? Color.slate : today ? Color.ember : Color.chalkMuted)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background {
+                if day != nil {
+                    if trained { block.fill(Color.ember) } else if today || past { block.fill(Color.raised) }
+                    if today && !trained { block.strokeBorder(Color.ember, lineWidth: 1.5) }
+                }
+            }
+    }
+}
+
+// MARK: Next up
+
+struct NextUpWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "next_up", provider: AnvilProvider()) { entry in
+            SignedIn(entry: entry) { NextUpView(entry: entry) }
+                .anvilBackground()
+                .widgetURL(DeepLink.url("open_workout"))
+        }
+        .configurationDisplayName(Copy.pick("Next Up", "Als Nächstes"))
+        .description(Copy.pick("The next routine of your rotation.", "Die nächste Routine deines Plans."))
+        .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+
+struct NextUpView: View {
+    @Environment(\.widgetFamily) private var placedFamily
+    /// Set when the view is drawn outside a widget
+    var drawnFamily: WidgetFamily?
+    private var family: WidgetFamily { drawnFamily ?? placedFamily }
+    let entry: AnvilEntry
+
+    private struct Shown {
+        var eyebrow = Copy.pick("Next up", "Als Nächstes")
+        var title: String
+        var preview = ""
+        var detail = ""
+        var routineId: String?
+    }
+
+    private var shown: Shown {
+        let rest = Copy.pick("Rest day", "Ruhetag")
+        guard let day = entry.plan else {
+            return Shown(title: Copy.pick("Plan your week", "Plane deine Woche"),
+                         preview: Copy.pick("Put your routines in an order", "Bring deine Routinen in eine Reihenfolge"))
+        }
+        if day.kind == "done" || (day.kind == "train" && entry.trainedToday) {
+            return Shown(eyebrow: Copy.pick("Done for today", "Für heute geschafft"), title: day.nextName.isEmpty ? rest : day.nextName,
+                         preview: Copy.pick("Up next", "Danach dran"))
+        }
+        switch day.kind {
+        case "train":
+            return Shown(
+                title: day.name, preview: day.preview,
+                detail: Copy.pick(
+                    "\(day.exercises) exercise\(day.exercises == 1 ? "" : "s") · \(day.sets) set\(day.sets == 1 ? "" : "s")",
+                    "\(day.exercises) Übung\(day.exercises == 1 ? "" : "en") · \(day.sets) \(day.sets == 1 ? "Satz" : "Sätze")"
+                ),
+                routineId: day.routineId
+            )
+        case "rest":
+            return Shown(eyebrow: Copy.pick("Today", "Heute"), title: rest,
+                         preview: day.nextName.isEmpty ? "" : Copy.pick("Then \(day.nextName)", "Danach \(day.nextName)"))
+        default:
+            return Shown(title: Copy.pick("Deleted routine", "Gelöschte Routine"),
+                         preview: Copy.pick("Edit your rotation in the app", "Passe deinen Plan in der App an"))
+        }
+    }
+
+    var body: some View {
+        let now = shown
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(now.eyebrow).font(.caption.weight(.semibold)).foregroundStyle(Color.ember)
+                Spacer(minLength: 4)
+                if family != .systemSmall, let day = entry.plan, day.total > 1 {
+                    Text(Copy.pick("Day \(day.position) of \(day.total)", "Tag \(day.position) von \(day.total)")).font(.caption).foregroundStyle(Color.chalkMuted)
+                }
+            }
+            Text(now.title).font(.number(26)).foregroundStyle(Color.chalk).lineLimit(family == .systemSmall ? 2 : 1).minimumScaleFactor(0.7)
+            Text(now.preview).font(.caption).foregroundStyle(Color.chalkMuted).lineLimit(family == .systemSmall ? 2 : 1)
+            Spacer(minLength: 0)
+            HStack {
+                Text(now.detail).font(.caption.weight(.medium)).foregroundStyle(Color.chalk).lineLimit(1).minimumScaleFactor(0.7)
+                Spacer(minLength: 4)
+                if family != .systemSmall, let id = now.routineId {
+                    Link(destination: DeepLink.url("start_routine:\(id)")) { Pill(text: "Start", filled: true).frame(width: 84) }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+// MARK: This week
+
+struct WeekWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "week", provider: AnvilProvider()) { entry in
+            SignedIn(entry: entry) { WeekView(entry: entry) }
+                .anvilBackground()
+                .widgetURL(DeepLink.url("open_workout"))
+        }
+        .configurationDisplayName(Copy.pick("This Week", "Diese Woche"))
+        .description(Copy.pick("A bar for every day you trained.", "Ein Balken für jeden Trainingstag."))
+        .supportedFamilies([.systemMedium])
+    }
+}
+
+struct WeekView: View {
+    let entry: AnvilEntry
+
+    var body: some View {
+        let week = entry.week
+        let longest = max(week.seconds.max() ?? 0, 1)
+        let calendar = Calendar(identifier: .gregorian)
+        let today = (calendar.component(.weekday, from: entry.date) + 5) % 7
+        let names = Calendar.current.veryShortStandaloneWeekdaySymbols
+        HStack(spacing: 14) {
+            Figures(title: Copy.pick("This week", "Diese Woche"), value: "\(week.workouts)", label: Copy.workouts(week.workouts),
+                    lines: [Copy.duration(week.seconds.reduce(0, +)), Copy.streak(entry.month.streakDays)])
+            HStack(spacing: 5) {
+                ForEach(0..<7, id: \.self) { i in
+                    VStack(spacing: 4) {
+                        GeometryReader { box in
+                            RoundedRectangle(cornerRadius: 5).fill(Color.raised)
+                                .overlay(alignment: .bottom) {
+                                    // Short sessions stay visible: a trained day fills at least a quarter
+                                    if week.seconds[i] > 0 {
+                                        RoundedRectangle(cornerRadius: 5).fill(Color.ember).frame(height: box.size.height * (0.25 + 0.75 * week.seconds[i] / longest))
+                                    }
+                                }
+                        }
+                        Text(names[(i + 1) % 7]).font(.system(size: 10, weight: i == today ? .bold : .regular)).foregroundStyle(i == today ? Color.ember : Color.chalkMuted)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// MARK: Water
+
+struct WaterWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "water", provider: AnvilProvider()) { entry in
+            SignedIn(entry: entry) { WaterView(entry: entry) }
+                .anvilBackground()
+                // A small widget is one single button
+                .widgetURL(DeepLink.url("add_water"))
+        }
+        .configurationDisplayName(Copy.pick("Water", "Wasser"))
+        .description(Copy.pick("Water today. A tap adds a glass.", "Wasser heute. Ein Tippen fügt ein Glas hinzu."))
+        .supportedFamilies([.systemSmall])
+    }
+}
+
+struct WaterView: View {
+    let entry: AnvilEntry
+
+    var body: some View {
+        let day = entry.day
+        let unit = entry.snapshot.waterUnit
+        VStack(alignment: .leading, spacing: 2) {
+            Text(Copy.pick("Water", "Wasser")).font(.caption.weight(.semibold)).foregroundStyle(Color.water)
+            Text(Copy.waterAmount(day.waterMl, unit)).font(.number(34)).foregroundStyle(Color.chalk).lineLimit(1).minimumScaleFactor(0.7)
+            Text(Copy.pick("of ", "von ") + Copy.waterAmount(day.waterTargetMl, unit)).font(.caption2).foregroundStyle(Color.chalkMuted)
+            Spacer(minLength: 4)
+            Bar(value: day.waterMl, target: day.waterTargetMl, color: .water, height: 6)
+            Pill(text: unit == "oz" ? "+ 8 oz" : "+ 250 ml", filled: true).padding(.top, 6)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 
@@ -304,13 +514,13 @@ struct NutritionView: View {
         let left = day.caloriesTarget - day.calories
         VStack(alignment: .leading, spacing: family == .systemSmall ? 6 : 9) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(Copy.whole(day.calories)).font(.system(size: 26, weight: .bold)).monospacedDigit().foregroundStyle(Color.chalk)
+                Text(Copy.whole(day.calories)).font(.number(28)).monospacedDigit().foregroundStyle(Color.chalk)
                 if family != .systemSmall {
                     Text("/ \(Copy.whole(day.caloriesTarget)) kcal").font(.caption).foregroundStyle(Color.chalkMuted)
                     Spacer()
                     Link(destination: DeepLink.url("quick_food")) {
                         Image(systemName: "plus").font(.system(size: 14, weight: .bold)).foregroundStyle(Color.slate)
-                            .frame(width: 30, height: 30).background(Color.chalk, in: Circle())
+                            .frame(width: 30, height: 30).background(Color.ember, in: RoundedRectangle(cornerRadius: 9))
                     }
                 }
             }
@@ -318,7 +528,7 @@ struct NutritionView: View {
                 ? Copy.pick("\(Copy.whole(left)) kcal left", "\(Copy.whole(left)) kcal übrig")
                 : Copy.pick("\(Copy.whole(-left)) kcal over", "\(Copy.whole(-left)) kcal drüber"))
                 .font(.caption.weight(.medium)).foregroundStyle(left >= 0 ? Color.chalkMuted : Color.over)
-            Bar(value: day.calories, target: day.caloriesTarget, color: left >= 0 ? .chalk : .over, height: 6)
+            Bar(value: day.calories, target: day.caloriesTarget, color: left >= 0 ? .ember : .over, height: 6)
             if family == .systemSmall {
                 Spacer(minLength: 0)
                 row("P", day.protein, day.proteinTarget, .protein)

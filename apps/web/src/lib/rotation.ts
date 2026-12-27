@@ -18,7 +18,7 @@ export interface RotationState {
   currentRoutineId: string | null;
   isRest: boolean;
   doneToday: boolean;
-  /** The slot after the current one, for "next up" when today is a rest day or already done. */
+  /** The slot after the current one, for "next up" when today is a rest day. */
   nextIndex: number;
   nextRoutineId: string | null;
   nextIsRest: boolean;

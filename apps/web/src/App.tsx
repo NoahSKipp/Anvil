@@ -83,6 +83,7 @@ function AnvilApp() {
   const [activeTab, setActiveTab] = useState<NavTab>("dashboard");
   const modeFlagsNow = useModeFlags();
   const tabHistoryRef = useRef<NavTab[]>([]);
+  const lastWidgetActionRef = useRef({ action: "", at: 0 });
   const lastExitPressRef = useRef<number>(0);
 
   const [detailExerciseId, setDetailExerciseId] = useState<string | null>(null);
@@ -272,11 +273,30 @@ function AnvilApp() {
     }
   }, [user, hydrateActiveWorkout]);
 
+  const waterUnit = user?.water_unit ?? "ml";
+  const logQuickWater = useCallback(async (today: string, amountMl: number) => {
+    try {
+      const res = await apiPost<{ log?: { id?: string } }>("/api/v1/nutrition/water", {
+        logged_date: today,
+        amount_ml: amountMl,
+      });
+      void maybeAutoWriteHydration(amountMl, res?.log?.id);
+      qc.invalidateQueries({ queryKey: ["nutrition"] });
+      toast(`+${waterUnit === "oz" ? `${mlToOz(amountMl)} oz` : `${amountMl} ml`} water`, "success");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Failed to log water", "error");
+    }
+  }, [qc, toast, waterUnit]);
+
   // Home screen widget deep-link actions & auto-sync
   useEffect(() => {
     if (!user || !isNativeApp()) return;
 
     const handleWidgetAction = async (action: AndroidWidgetAction) => {
+      // The same tap can arrive as an event and again when the app comes to the front
+      const last = lastWidgetActionRef.current;
+      if (last.action === action && Date.now() - last.at < 1500) return;
+      lastWidgetActionRef.current = { action, at: Date.now() };
       if (action === "open_workout") {
         navigateTab("workout");
       } else if (action === "open_nutrition") {
@@ -286,12 +306,18 @@ function AnvilApp() {
       } else if (action === "quick_food") {
         navigateTab("nutrition");
         setFoodSearchOpen(true);
-      } else if (action === "start_workout") {
+      } else if (action === "add_water") {
+        navigateTab("nutrition");
+        await logQuickWater(todayIsoDate(), 250);
+      } else if (action === "start_workout" || action.startsWith("start_routine:")) {
+        const routineId = action.split(":")[1];
+        // A workout that was left open comes first
+        await hydrateActiveWorkout();
         if (useActiveWorkoutStore.getState().workout) {
           openSheet();
         } else {
           try {
-            await startWorkout();
+            await startWorkout(routineId ? { routineId } : undefined);
             openSheet();
           } catch (err) {
             toast(err instanceof Error ? err.message : "Could not start workout", "error");
@@ -362,7 +388,7 @@ function AnvilApp() {
       window.removeEventListener("anvilWidgetAction", onWidgetEvent);
       window.removeEventListener("anvilAppResume", onAppResume);
     };
-  }, [user, navigateTab, openSheet, startWorkout, qc, toast]);
+  }, [user, navigateTab, openSheet, startWorkout, hydrateActiveWorkout, logQuickWater, qc, toast]);
 
   useEffect(() => {
     if (!user) return;
@@ -486,21 +512,6 @@ function AnvilApp() {
       toast(`Copied ${allEntries.length} item${allEntries.length === 1 ? "" : "s"} from yesterday`, "success");
     } catch (err) {
       toast(err instanceof Error ? err.message : "Failed to copy yesterday's meals", "error");
-    }
-  };
-
-  const logQuickWater = async (today: string, amountMl: number) => {
-    try {
-      const res = await apiPost<{ log?: { id?: string } }>("/api/v1/nutrition/water", {
-        logged_date: today,
-        amount_ml: amountMl,
-      });
-      void maybeAutoWriteHydration(amountMl, res?.log?.id);
-      qc.invalidateQueries({ queryKey: ["nutrition"] });
-      const wu = user?.water_unit ?? "ml";
-      toast(`+${wu === "oz" ? `${mlToOz(amountMl)} oz` : `${amountMl} ml`} water`, "success");
-    } catch (err) {
-      toast(err instanceof Error ? err.message : "Failed to log water", "error");
     }
   };
 

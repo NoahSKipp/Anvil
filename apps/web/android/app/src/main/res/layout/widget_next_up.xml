@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_next_root"
+    style="@style/Widget"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/next_eyebrow"
+            style="@style/WidgetText.Eyebrow"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:text="Next up" />
+        <TextView
+            android:id="@+id/next_position"
+            style="@style/WidgetText"
+            android:text="Day 2 of 4" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/next_title"
+        style="@style/WidgetText.Big"
+        android:layout_width="match_parent"
+        android:layout_marginTop="7dp"
+        android:textSize="25sp"
+        android:text="Push day" />
+    <TextView
+        android:id="@+id/next_preview"
+        style="@style/WidgetText"
+        android:layout_width="match_parent"
+        android:layout_marginTop="4dp"
+        android:text="Bench Press · Overhead Press · Dips" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:visibility="invisible" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/next_detail"
+            style="@style/WidgetText"
+            android:layout_width="0dp"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1"
+            android:textColor="#EDEFEA"
+            android:text="5 exercises · 18 sets" />
+        <TextView
+            android:id="@+id/next_start"
+            style="@style/WidgetButton"
+            android:text="Start" />
+    </LinearLayout>
+</LinearLayout>

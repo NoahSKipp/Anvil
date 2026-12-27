@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_water_root"
+    style="@style/Widget"
+    android:orientation="vertical">
+
+    <TextView
+        android:id="@+id/water_title"
+        style="@style/WidgetText.Eyebrow"
+        android:textColor="#7CB3D6"
+        android:text="Water" />
+    <TextView
+        android:id="@+id/water_now"
+        style="@style/WidgetText.Big"
+        android:layout_marginTop="6dp"
+        android:textSize="34sp"
+        android:text="1.5 L" />
+    <TextView
+        android:id="@+id/water_target"
+        style="@style/WidgetText"
+        android:layout_marginTop="1dp"
+        android:text="of 2.8 L" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:visibility="invisible" />
+
+    <ProgressBar
+        android:id="@+id/water_bar"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="6dp"
+        android:layout_marginBottom="8dp"
+        android:max="100"
+        android:progress="54"
+        android:progressDrawable="@drawable/widget_progress_water" />
+
+    <TextView
+        android:id="@+id/water_add"
+        style="@style/WidgetButton"
+        android:layout_width="match_parent"
+        android:layout_height="32dp"
+        android:text="+ 250 ml" />
+</LinearLayout>

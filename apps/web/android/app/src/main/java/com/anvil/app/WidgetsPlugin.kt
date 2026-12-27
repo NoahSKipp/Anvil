@@ -46,16 +46,11 @@ class WidgetsPlugin : Plugin() {
     @PluginMethod
     fun getWidgetStatus(call: PluginCall) {
         val mgr = AppWidgetManager.getInstance(context)
-        val calIds = mgr.getAppWidgetIds(ComponentName(context, WorkoutCalendarWidgetProvider::class.java))
-        val nutIds = mgr.getAppWidgetIds(ComponentName(context, NutritionWidgetProvider::class.java))
-        val quickIds = mgr.getAppWidgetIds(ComponentName(context, QuickActionsWidgetProvider::class.java))
         val snap = WidgetDataStore.load(context)
 
         val ret = JSObject()
         ret.put("pinSupported", Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && mgr.isRequestPinAppWidgetSupported)
-        ret.put("calendarCount", calIds.size)
-        ret.put("nutritionCount", nutIds.size)
-        ret.put("quickActionsCount", quickIds.size)
+        for ((type, key) in COUNT_KEYS) ret.put(key, AnvilWidgetProvider.ALL.getValue(type).placed(context).size)
         ret.put("lastUpdatedMs", snap.lastUpdatedMs)
         call.resolve(ret)
     }
@@ -63,11 +58,7 @@ class WidgetsPlugin : Plugin() {
     @PluginMethod
     fun requestPinWidget(call: PluginCall) {
         val type = call.getString("type") ?: "calendar"
-        val providerClass = when (type) {
-            "nutrition" -> NutritionWidgetProvider::class.java
-            "quick_actions" -> QuickActionsWidgetProvider::class.java
-            else -> WorkoutCalendarWidgetProvider::class.java
-        }
+        val provider = AnvilWidgetProvider.ALL[type] ?: AnvilWidgetProvider.ALL.getValue("calendar")
 
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             val ret = JSObject()
@@ -86,8 +77,7 @@ class WidgetsPlugin : Plugin() {
             return
         }
 
-        val provider = ComponentName(context, providerClass)
-        val requested = mgr.requestPinAppWidget(provider, null, null)
+        val requested = mgr.requestPinAppWidget(ComponentName(context, provider.javaClass), null, null)
         val ret = JSObject()
         ret.put("supported", true)
         ret.put("requested", requested)
@@ -100,5 +90,16 @@ class WidgetsPlugin : Plugin() {
         val ret = JSObject()
         ret.put("action", action)
         call.resolve(ret)
+    }
+
+    private companion object {
+        val COUNT_KEYS = mapOf(
+            "calendar" to "calendarCount",
+            "nutrition" to "nutritionCount",
+            "quick_actions" to "quickActionsCount",
+            "next_up" to "nextUpCount",
+            "week" to "weekCount",
+            "water" to "waterCount"
+        )
     }
 }

@@ -27,12 +27,35 @@ struct Snapshot: Codable {
         var waterTargetMl = 2500.0
     }
 
+    /// Training time of each day, Monday to Sunday
+    struct Week: Codable {
+        var start = ""
+        var seconds: [Double] = Array(repeating: 0, count: 7)
+        var workouts = 0
+    }
+
+    /// One day of the "Next up" widget, see src/lib/widget-data.ts
+    struct PlanDay: Codable {
+        var date = ""
+        var kind = "rest"
+        var routineId = ""
+        var name = ""
+        var exercises = 0
+        var sets = 0
+        var preview = ""
+        var position = 0
+        var total = 0
+        var nextName = ""
+    }
+
     var apiBaseUrl = ""
     var authToken = ""
     var weightUnit = "kg"
     var waterUnit = "ml"
     var calendar: Month?
     var nutrition: Day?
+    var week: Week?
+    var plan: [PlanDay]?
     var lastUpdatedMs: Double?
 
     var signedIn: Bool { !apiBaseUrl.isEmpty && !authToken.isEmpty }
@@ -78,7 +101,7 @@ enum AnvilStore {
         let parts = calendar.dateComponents([.year, .month], from: now)
         guard let first = calendar.date(from: parts),
               let next = calendar.date(byAdding: .month, value: 1, to: first),
-              let before = calendar.date(byAdding: .day, value: -1, to: first) else { return snapshot }
+              let before = calendar.date(byAdding: .day, value: -1, to: min(first, monday(of: now))) else { return snapshot }
         let today = isoDay.string(from: now)
 
         async let workouts = get("/api/v1/workouts?from=\(isoDay.string(from: before))&to=\(isoDay.string(from: next))&status=completed&limit=100", snapshot)
@@ -105,6 +128,17 @@ enum AnvilStore {
             month.workoutCount = inMonth.count
             month.totalDurationSeconds = inMonth.reduce(0) { $0 + number($1["duration_seconds"]) }
             month.totalVolumeKg = inMonth.reduce(0) { $0 + number($1["total_volume_kg"]) }
+
+            let start = monday(of: now)
+            var week = Snapshot.Week(start: isoDay.string(from: start))
+            let dates = (0..<7).map { calendar.date(byAdding: .day, value: $0, to: start).map(isoDay.string(from:)) ?? "" }
+            for workout in list {
+                guard let d = day(workout), let year = d.year, let m = d.month, let dayOfMonth = d.day,
+                      let at = dates.firstIndex(of: String(format: "%04d-%02d-%02d", year, m, dayOfMonth)) else { continue }
+                week.seconds[at] += max(60, number(workout["duration_seconds"]))
+                week.workouts += 1
+            }
+            snapshot.week = week
         }
         if let streak = summaryBody?["current_streak_days"] { month.streakDays = Int(number(streak)) }
         snapshot.calendar = month
@@ -130,6 +164,12 @@ enum AnvilStore {
     }
 
     // MARK: Values
+
+    static func monday(of date: Date) -> Date {
+        let calendar = Calendar(identifier: .gregorian)
+        let start = calendar.startOfDay(for: date)
+        return calendar.date(byAdding: .day, value: -((calendar.component(.weekday, from: start) + 5) % 7), to: start) ?? start
+    }
 
     static let isoDay: DateFormatter = {
         let f = DateFormatter()

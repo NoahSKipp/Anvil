@@ -64,8 +64,9 @@ export function RotationCard({ className, compact = false }: { className?: strin
   let canStart = false;
   if (state.doneToday) {
     eyebrow = "Done for today";
-    title = nextLabel;
-    detail = state.nextIsRest ? "Up next, tomorrow" : "Up next";
+    // Today's workout has already moved the plan on: the current slot is what comes next
+    title = state.isRest ? "Rest day" : cur?.name ?? "Deleted routine";
+    detail = state.isRest ? "Up next, tomorrow" : "Up next";
   } else if (state.isRest) {
     eyebrow = "Today";
     title = "Rest day";

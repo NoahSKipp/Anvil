@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CalendarDays, LayoutGrid, Pin, RefreshCw, Utensils, Zap } from "lucide-react";
+import { CalendarDays, ChartColumn, Droplets, Dumbbell, LayoutGrid, Pin, RefreshCw, Utensils, Zap } from "lucide-react";
 import { isNativeApp, isNativeIos } from "../../lib/platform";
 import {
   getAndroidWidgetStatus,
@@ -17,13 +17,29 @@ const WIDGET_ITEMS: Array<{
   size: string;
   description: string;
   icon: typeof CalendarDays;
-  countKey: "calendarCount" | "nutritionCount" | "quickActionsCount";
+  countKey: "calendarCount" | "nutritionCount" | "quickActionsCount" | "nextUpCount" | "weekCount" | "waterCount";
 }> = [
+  {
+    type: "next_up",
+    title: "Next Up",
+    size: "4×2",
+    description: "The next routine of your rotation, with a button that starts it.",
+    icon: Dumbbell,
+    countKey: "nextUpCount",
+  },
+  {
+    type: "week",
+    title: "This Week",
+    size: "4×2",
+    description: "A bar for every day you trained this week, and your streak.",
+    icon: ChartColumn,
+    countKey: "weekCount",
+  },
   {
     type: "calendar",
     title: "Workout Calendar",
     size: "4×2",
-    description: "Monthly calendar with your training days, count, duration & total volume.",
+    description: "Your training days this month, with time and total volume.",
     icon: CalendarDays,
     countKey: "calendarCount",
   },
@@ -34,6 +50,14 @@ const WIDGET_ITEMS: Array<{
     description: "Live calories, protein, carbs, fat, water progress & quick-add button.",
     icon: Utensils,
     countKey: "nutritionCount",
+  },
+  {
+    type: "water",
+    title: "Water",
+    size: "2×2",
+    description: "Water today, and one tap to add a glass.",
+    icon: Droplets,
+    countKey: "waterCount",
   },
   {
     type: "quick_actions",
@@ -53,6 +77,10 @@ export function AndroidWidgetsCard() {
   const [status, setStatus] = useState<AndroidWidgetStatus | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [pinning, setPinning] = useState<AndroidWidgetType | null>(null);
+
+  const placed = WIDGET_ITEMS.reduce((sum, item) => sum + (status?.[item.countKey] ?? 0), 0);
+  // An app before 0.57 knows only three of them
+  const items = status && status.nextUpCount === undefined ? WIDGET_ITEMS.filter((i) => ["calendar", "nutrition", "quick_actions"].includes(i.type)) : WIDGET_ITEMS;
 
   const loadStatus = async () => {
     if (!native) return;
@@ -105,20 +133,20 @@ export function AndroidWidgetsCard() {
           <div>
             <h2 className="text-base font-semibold text-ink">Home Screen Widgets</h2>
             <p className="text-xs text-ink-muted">
-              Keep your workout calendar, macros, and quick actions right on your home screen.
+              Your next routine, training week, food and water without opening the app.
             </p>
           </div>
         </div>
         {!native && <Badge tone="neutral">Phone app only</Badge>}
         {native && status && (
-          <Badge tone={status.calendarCount + status.nutritionCount + status.quickActionsCount > 0 ? "emerald" : "neutral"}>
-            {status.calendarCount + status.nutritionCount + status.quickActionsCount} Active
+          <Badge tone={placed > 0 ? "emerald" : "neutral"}>
+            {placed} Active
           </Badge>
         )}
       </div>
 
       <div className="divide-y divide-ink/[0.07] rounded-xl bg-well border border-ink/[0.06]">
-        {WIDGET_ITEMS.map((item) => {
+        {items.map((item) => {
           const Icon = item.icon;
           const count = status?.[item.countKey] ?? 0;
           return (

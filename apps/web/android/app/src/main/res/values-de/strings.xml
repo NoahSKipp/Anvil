@@ -6,4 +6,10 @@
     <string name="widget_nutrition_desc">Heutige Kalorien, Protein, Kohlenhydrate, Fett und Wasserfortschritt.</string>
     <string name="widget_quick_name">Schnellstart &amp; Serie</string>
     <string name="widget_quick_desc">Starte ein Training oder logge eine Mahlzeit direkt vom Startbildschirm.</string>
+    <string name="widget_next_name">Als Nächstes</string>
+    <string name="widget_next_desc">Die nächste Routine deines Plans, bereit zum Starten.</string>
+    <string name="widget_week_name">Diese Woche</string>
+    <string name="widget_week_desc">Ein Balken für jeden Trainingstag und deine Serie.</string>
+    <string name="widget_water_name">Wasser</string>
+    <string name="widget_water_desc">Wasser heute, und ein Glas mit einem Tippen.</string>
 </resources>

@@ -10,4 +10,10 @@
     <string name="widget_nutrition_desc">Today\'s calories, protein, carbs, fat, and water progress.</string>
     <string name="widget_quick_name">Quick Actions &amp; Streak</string>
     <string name="widget_quick_desc">Launch a workout or log a meal right from your home screen.</string>
+    <string name="widget_next_name">Next Up</string>
+    <string name="widget_next_desc">The next routine of your rotation, ready to start.</string>
+    <string name="widget_week_name">This Week</string>
+    <string name="widget_week_desc">A bar for every day you trained, and your streak.</string>
+    <string name="widget_water_name">Water</string>
+    <string name="widget_water_desc">Water today, and one tap to add a glass.</string>
 </resources>

@@ -11,14 +11,30 @@ import java.net.URL
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.text.NumberFormat
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 import org.json.JSONArray
 import org.json.JSONObject
+
+/** One day of the "Next up" widget, see src/lib/widget-data.ts. */
+data class PlanDay(
+    val date: String,
+    val kind: String,
+    val routineId: String,
+    val name: String,
+    val exercises: Int,
+    val sets: Int,
+    val preview: String,
+    val position: Int,
+    val total: Int,
+    val nextName: String
+)
 
 data class WidgetSnapshot(
     val apiBaseUrl: String,
@@ -32,6 +48,10 @@ data class WidgetSnapshot(
     val calDurationSeconds: Int,
     val calVolumeKg: Double,
     val streakDays: Int,
+    val weekStart: String,
+    val weekSeconds: List<Int>,
+    val weekWorkouts: Int,
+    val plan: List<PlanDay>,
     val nutDate: String,
     val nutDayType: String,
     val nutCalories: Double,
@@ -48,6 +68,9 @@ data class WidgetSnapshot(
 ) {
     val hasCredentials: Boolean
         get() = apiBaseUrl.isNotBlank() && authToken.isNotBlank()
+
+    fun trainedOn(day: LocalDate): Boolean =
+        calYear == day.year && calMonth == day.monthValue && calWorkoutDays.contains(day.dayOfMonth)
 }
 
 object WidgetDataStore {
@@ -66,6 +89,11 @@ object WidgetDataStore {
     private const val KEY_CAL_DURATION_SEC = "cal_duration_sec"
     private const val KEY_CAL_VOLUME_KG = "cal_volume_kg"
     private const val KEY_STREAK_DAYS = "streak_days"
+
+    private const val KEY_WEEK_START = "week_start"
+    private const val KEY_WEEK_SECONDS = "week_seconds"
+    private const val KEY_WEEK_WORKOUTS = "week_workouts"
+    private const val KEY_PLAN = "plan"
 
     private const val KEY_NUT_DATE = "nut_date"
     private const val KEY_NUT_DAY_TYPE = "nut_day_type"
@@ -87,6 +115,9 @@ object WidgetDataStore {
     const val ACTION_OPEN_NUTRITION = "open_nutrition"
     const val ACTION_START_WORKOUT = "start_workout"
     const val ACTION_QUICK_FOOD = "quick_food"
+    const val ACTION_ADD_WATER = "add_water"
+    /** Followed by the id of the routine */
+    const val ACTION_START_ROUTINE = "start_routine:"
     const val ACTION_OPEN_NOTIFICATIONS = "open_notifications"
 
     fun load(context: Context): WidgetSnapshot {
@@ -110,6 +141,10 @@ object WidgetDataStore {
             calDurationSeconds = prefs.getInt(KEY_CAL_DURATION_SEC, 0),
             calVolumeKg = prefs.getFloat(KEY_CAL_VOLUME_KG, 0f).toDouble(),
             streakDays = prefs.getInt(KEY_STREAK_DAYS, 0),
+            weekStart = prefs.getString(KEY_WEEK_START, "") ?: "",
+            weekSeconds = (prefs.getString(KEY_WEEK_SECONDS, "") ?: "").split(",").map { it.toIntOrNull() ?: 0 }.let { s -> List(7) { s.getOrElse(it) { 0 } } },
+            weekWorkouts = prefs.getInt(KEY_WEEK_WORKOUTS, 0),
+            plan = readPlan(prefs.getString(KEY_PLAN, "") ?: ""),
             nutDate = prefs.getString(KEY_NUT_DATE, today.toString()) ?: today.toString(),
             nutDayType = prefs.getString(KEY_NUT_DAY_TYPE, "training") ?: "training",
             nutCalories = prefs.getFloat(KEY_NUT_CALORIES, 0f).toDouble(),
@@ -124,6 +159,28 @@ object WidgetDataStore {
             nutWaterTargetMl = prefs.getFloat(KEY_NUT_WATER_TARGET_ML, 2500f).toDouble(),
             lastUpdatedMs = prefs.getLong(KEY_LAST_UPDATED_MS, 0L)
         )
+    }
+
+    private fun readPlan(json: String): List<PlanDay> {
+        val arr = try {
+            JSONArray(json)
+        } catch (_: Exception) {
+            return emptyList()
+        }
+        return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.map {
+            PlanDay(
+                date = it.optString("date"),
+                kind = it.optString("kind"),
+                routineId = it.optString("routineId"),
+                name = it.optString("name"),
+                exercises = it.optInt("exercises"),
+                sets = it.optInt("sets"),
+                preview = it.optString("preview"),
+                position = it.optInt("position"),
+                total = it.optInt("total"),
+                nextName = it.optString("nextName")
+            )
+        }
     }
 
     fun isStale(context: Context): Boolean {
@@ -167,6 +224,17 @@ object WidgetDataStore {
             editor.putInt(KEY_STREAK_DAYS, cal.optInt("streakDays", 0))
         }
 
+        val week = data.optJSONObject("week")
+        if (week != null) {
+            val arr = week.optJSONArray("seconds") ?: JSONArray()
+            editor.putString(KEY_WEEK_START, week.optString("start", ""))
+            editor.putString(KEY_WEEK_SECONDS, (0 until arr.length()).joinToString(",") { arr.optInt(it, 0).toString() })
+            editor.putInt(KEY_WEEK_WORKOUTS, week.optInt("workouts", 0))
+        }
+
+        val plan = data.optJSONArray("plan")
+        if (plan != null) editor.putString(KEY_PLAN, plan.toString())
+
         val nut = data.optJSONObject("nutrition")
         if (nut != null) {
             editor.putString(KEY_NUT_DATE, nut.optString("date", today.toString()))
@@ -193,9 +261,7 @@ object WidgetDataStore {
     }
 
     fun updateAllWidgets(context: Context) {
-        WorkoutCalendarWidgetProvider.updateAll(context)
-        NutritionWidgetProvider.updateAll(context)
-        QuickActionsWidgetProvider.updateAll(context)
+        AnvilWidgetProvider.ALL.values.forEach { it.updateAll(context) }
     }
 
     fun refreshFromServerBlocking(context: Context): Boolean {
@@ -206,6 +272,7 @@ object WidgetDataStore {
         val token = current.authToken
         val today = LocalDate.now()
         val firstOfMonth = today.withDayOfMonth(1)
+        val monday = today.with(DayOfWeek.MONDAY)
         val lastOfMonth = today.withDayOfMonth(today.lengthOfMonth())
         val zone = ZoneId.systemDefault()
 
@@ -215,7 +282,7 @@ object WidgetDataStore {
 
         // 1. Monthly workouts
         try {
-            val fromStr = firstOfMonth.minusDays(1).toString()
+            val fromStr = minOf(firstOfMonth, monday).minusDays(1).toString()
             val toStr = lastOfMonth.plusDays(1).toString()
             val body = httpGetJson("$base/api/v1/workouts?from=$fromStr&to=$toStr&status=completed&limit=100", token)
             if (body != null) {
@@ -224,6 +291,8 @@ object WidgetDataStore {
                 var count = 0
                 var totalSec = 0
                 var totalVolKg = 0.0
+                val weekSec = IntArray(7)
+                var weekCount = 0
                 for (i in 0 until arr.length()) {
                     val w = arr.optJSONObject(i) ?: continue
                     val startIso = w.optString("start_time", "")
@@ -239,6 +308,11 @@ object WidgetDataStore {
                     } catch (_: Exception) {
                         continue
                     }
+                    val weekday = ChronoUnit.DAYS.between(monday, localDate).toInt()
+                    if (weekday in 0..6) {
+                        weekSec[weekday] += maxOf(60, w.optInt("duration_seconds", 0))
+                        weekCount++
+                    }
                     if (localDate.year == today.year && localDate.monthValue == today.monthValue) {
                         days.add(localDate.dayOfMonth)
                         count++
@@ -252,6 +326,9 @@ object WidgetDataStore {
                 editor.putInt(KEY_CAL_WORKOUT_COUNT, count)
                 editor.putInt(KEY_CAL_DURATION_SEC, totalSec)
                 editor.putFloat(KEY_CAL_VOLUME_KG, totalVolKg.toFloat())
+                editor.putString(KEY_WEEK_START, monday.toString())
+                editor.putString(KEY_WEEK_SECONDS, weekSec.joinToString(","))
+                editor.putInt(KEY_WEEK_WORKOUTS, weekCount)
                 updatedAny = true
             }
         } catch (_: Exception) {
@@ -369,6 +446,16 @@ object WidgetDataStore {
             "${nf.format(Math.round(value))} $unitLabel"
         }
     }
+
+    fun workoutsLabel(count: Int, german: Boolean): String {
+        val word = if (count == 1) "workout" else "workouts"
+        return if (german) word.replaceFirstChar { it.uppercase() } else word
+    }
+
+    fun formatWaterAmount(ml: Double, waterUnit: String, locale: Locale): String =
+        if (waterUnit == "oz") "${Math.round(ml / 29.5735)} oz"
+        // Two places, so a glass of 250 ml always shows
+        else "${DecimalFormat("0.0#", DecimalFormatSymbols(locale)).format(ml / 1000.0)} L"
 
     fun formatWaterLocalized(waterMl: Double, targetMl: Double, waterUnit: String, locale: Locale): String {
         val label = if (isGerman(locale)) "Wasser" else "Water"
