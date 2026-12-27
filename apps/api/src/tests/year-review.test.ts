@@ -5,7 +5,7 @@ import { buildApp } from "../app.js";
 import { closeDb, getDb } from "../db/client.js";
 import { runMigrations } from "../db/migrate.js";
 import { exercises, notifications, nutritionLogs, users, workoutExercises, workouts, workoutSets } from "../db/schema.js";
-import { announceYearReview, longestWeekStreak, reviewSeason } from "../services/year-review.js";
+import { announceYearReview, bannerSeason, longestWeekStreak, reviewSeason } from "../services/year-review.js";
 
 let app: FastifyInstance;
 let id = "";
@@ -87,6 +87,10 @@ describe("year in review", () => {
     expect(reviewSeason(new Date("2026-12-15T12:00:00Z"))).toBe(2026);
     expect(reviewSeason(new Date("2027-01-31T12:00:00Z"))).toBe(2026);
     expect(reviewSeason(new Date("2027-02-01T12:00:00Z"))).toBeNull();
+    expect(bannerSeason(new Date("2026-12-14T12:00:00Z"))).toBeNull();
+    expect(bannerSeason(new Date("2026-12-15T12:00:00Z"))).toBe(2026);
+    expect(bannerSeason(new Date("2027-01-10T12:00:00Z"))).toBe(2026);
+    expect(bannerSeason(new Date("2027-01-11T12:00:00Z"))).toBeNull();
     // Sunday and Monday are different weeks, also across the new year
     expect(longestWeekStreak(["2024-12-29", "2024-12-30", "2025-01-06", "2025-02-01"])).toBe(3);
   });

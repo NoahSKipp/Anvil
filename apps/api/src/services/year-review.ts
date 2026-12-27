@@ -25,6 +25,11 @@ export function reviewSeason(now = new Date()): number | null {
   return null;
 }
 
+/** The year the dashboard banner shows: it goes three weeks before the season ends. */
+export function bannerSeason(now = new Date()): number | null {
+  return now.getUTCMonth() === 0 && now.getUTCDate() > 10 ? null : reviewSeason(now);
+}
+
 function localClock(timeZone: string) {
   const options = { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" } as const;
   let format: Intl.DateTimeFormat;

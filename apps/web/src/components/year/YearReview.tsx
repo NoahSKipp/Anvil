@@ -9,7 +9,7 @@ import { PAGE_H, PAGE_W, pageImage, yearPages, type YearPage, type YearReview } 
 import { useAuthStore } from "../../stores/auth-store";
 import { ShareActions } from "../social/ShareActions";
 import { PostYear } from "./PostYear";
-import { Button, Modal, cn } from "../ui/primitives";
+import { Button, Modal, cn, useToast } from "../ui/primitives";
 
 const PAGE_SECONDS = 8;
 const HIDDEN_KEY = "anvil_year_review_hidden";
@@ -18,6 +18,24 @@ const timeZone = () => encodeURIComponent(Intl.DateTimeFormat().resolvedOptions(
 const useOpenYear = create<{ year: number | null }>(() => ({ year: null }));
 export const openYearReview = (year: number) => useOpenYear.setState({ year });
 const close = () => useOpenYear.setState({ year: null });
+
+/** The newest year whose banner is gone from the dashboard. */
+const useHiddenYear = create<{ year: number }>(() => {
+  try {
+    return { year: Number(localStorage.getItem(HIDDEN_KEY)) || 0 };
+  } catch {
+    return { year: 0 };
+  }
+});
+function hideBanner(year: number) {
+  useHiddenYear.setState({ year });
+  try {
+    localStorage.setItem(HIDDEN_KEY, String(year));
+  } catch {
+    // it comes back next time
+  }
+}
+const GONE = "You'll find your year in Statistics.";
 
 function useYears() {
   return useQuery({
@@ -29,14 +47,18 @@ function useYears() {
   }).data;
 }
 
+/** The server stops sending the banner after this day. */
+const LAST_DAY = new Date(2024, 0, 10).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+
 function Banner({ year, onHide }: { year: number; onHide?: () => void }) {
+  const leaving = onHide && new Date().getMonth() === 0;
   return (
     <div className="relative overflow-hidden rounded-2xl bg-accent text-on-accent">
       <button type="button" onClick={() => openYearReview(year)} className="flex w-full items-center gap-4 p-4 text-left cursor-pointer">
         <span className="font-stat text-5xl font-bold leading-none tabular-nums">{year}</span>
         <span className="min-w-0 flex-1">
           <span className="font-display block text-xl font-bold leading-tight">Your year in Iron</span>
-          <span className="block text-sm">Look back and share it</span>
+          <span className="block text-sm">{leaving ? `Until ${LAST_DAY}, then in Statistics` : "Look back and share it"}</span>
         </span>
         {!onHide && <ChevronRight className="h-5 w-5 shrink-0" />}
       </button>
@@ -49,28 +71,19 @@ function Banner({ year, onHide }: { year: number; onHide?: () => void }) {
   );
 }
 
-/** On the dashboard from mid December to the end of January, until it is hidden. */
+/** On the dashboard from mid December to 10 January, until it is hidden or the story was watched to the end. */
 export function YearReviewPrompt() {
   const years = useYears();
-  const [hidden, setHidden] = useState(() => {
-    try {
-      return Number(localStorage.getItem(HIDDEN_KEY));
-    } catch {
-      return 0;
-    }
-  });
+  const hidden = useHiddenYear((s) => s.year);
+  const { toast } = useToast();
   const season = years?.season;
-  if (!season || hidden === season) return null;
+  if (!season || hidden >= season) return null;
   return (
     <Banner
       year={season}
       onHide={() => {
-        setHidden(season);
-        try {
-          localStorage.setItem(HIDDEN_KEY, String(season));
-        } catch {
-          // it comes back next time
-        }
+        hideBanner(season);
+        toast(GONE);
       }}
     />
   );
@@ -105,6 +118,7 @@ function Story({ pages, year }: { pages: YearPage[]; year: number }) {
   const bar = useRef<HTMLSpanElement>(null);
   const clock = useRef(0);
   const held = useRef(false);
+  const finished = useRef(false);
   const press = useRef<{ x: number; at: number } | null>(null);
   const calm = useRef(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
   const page = pages[index];
@@ -117,6 +131,22 @@ function Story({ pages, year }: { pages: YearPage[]; year: number }) {
   useEffect(() => {
     clock.current = 0;
   }, [index]);
+
+  // Watched to the end: the banner has done its job
+  const season = useYears()?.season;
+  const { toast } = useToast();
+  const seen = index === pages.length - 1 && season === year;
+  useEffect(() => {
+    if (!seen || useHiddenYear.getState().year >= year) return;
+    hideBanner(year);
+    finished.current = true;
+  }, [seen, year]);
+  useEffect(
+    () => () => {
+      if (finished.current) toast(GONE);
+    },
+    [toast]
+  );
 
   useEffect(() => {
     const ctx = canvas.current?.getContext("2d");

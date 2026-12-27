@@ -5,7 +5,7 @@ import { z } from "zod";
 import { addDaysIsoDate, round1 } from "@anvil/shared";
 import { daySpan, userToday, workoutDay } from "../services/local-day.js";
 import { getDb } from "../db/client.js";
-import { buildYearReview, MIN_WORKOUTS, reviewSeason, reviewYears } from "../services/year-review.js";
+import { bannerSeason, buildYearReview, MIN_WORKOUTS, reviewSeason, reviewYears } from "../services/year-review.js";
 import {
   bodyMetrics,
   exercises,
@@ -37,7 +37,8 @@ export const analyticsRoutes: FastifyPluginAsync = async (fastify) => {
       const years = (await reviewYears(request.auth.userId, request.query.tz))
         .filter((y) => y.workouts >= MIN_WORKOUTS && (y.year < thisYear || y.year === season))
         .sort((a, b) => b.year - a.year);
-      return { years, season: years.some((y) => y.year === season) ? season : null };
+      const banner = bannerSeason();
+      return { years, season: years.some((y) => y.year === banner) ? banner : null };
     }
   );
 
