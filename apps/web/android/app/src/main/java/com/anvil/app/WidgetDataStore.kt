@@ -261,7 +261,7 @@ object WidgetDataStore {
     }
 
     fun updateAllWidgets(context: Context) {
-        AnvilWidgetProvider.ALL.values.forEach { it.updateAll(context) }
+        AnvilWidgetProvider.ALL.forEach { it.updateAll(context) }
     }
 
     fun refreshFromServerBlocking(context: Context): Boolean {

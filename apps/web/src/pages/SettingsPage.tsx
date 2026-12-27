@@ -14,7 +14,6 @@ import {
   ExternalLink,
   HeartPulse,
   KeyRound,
-  LayoutGrid,
   Lock,
   LogOut,
   Plus,
@@ -71,7 +70,6 @@ import { PrivacyLegalCard } from "../components/settings/PrivacyLegalCard";
 import { FOOD_REGIONS, type FoodRegionId } from "@anvil/shared";
 import { APP_MODES, useModeFlags } from "../lib/app-mode";
 import { FEATURES } from "../lib/build-channel";
-import { AndroidWidgetsCard } from "../components/settings/AndroidWidgetsCard";
 import { AppUpdateCard } from "../components/settings/AppUpdateCard";
 import { AppearanceCard } from "../components/settings/AppearanceCard";
 import { useAppearance } from "../lib/appearance";
@@ -96,7 +94,6 @@ export type SettingsSectionId =
   | "ai"
   | "wear"
   | "health"
-  | "widgets"
   | "data"
   | "hevy"
   | "api"
@@ -130,7 +127,6 @@ const SECTION_TITLES: Record<SettingsSectionId, string> = {
   ai: "AI Meal Parser",
   wear: "Wear OS Companion",
   health: HEALTH_APP,
-  widgets: "Home Screen Widgets",
   data: "Export & Import Data",
   hevy: "Hevy Crosspost",
   api: "API Keys & Developer",
@@ -518,12 +514,6 @@ export function SettingsPage({
             label: HEALTH_APP,
             icon: HeartPulse,
             hint: isNativeApp() ? "Sync" : "Phone app",
-          },
-          {
-            id: "widgets",
-            label: "Home Screen Widgets",
-            icon: LayoutGrid,
-            hint: "3 widgets",
           },
         ],
       },
@@ -1430,9 +1420,6 @@ export function SettingsPage({
 
       case "health":
         return <HealthConnectCard />;
-
-      case "widgets":
-        return <AndroidWidgetsCard />;
 
       case "data":
         return <HevyImportExportCard />;

@@ -7,7 +7,6 @@ import { addDays } from "./rotation";
 import type { DayNutrition, Routine, User, Workout } from "./types";
 import { mondayOf, planAhead, weekTraining } from "./widget-data";
 
-export type AndroidWidgetType = "calendar" | "nutrition" | "quick_actions" | "next_up" | "week" | "water";
 export type AndroidWidgetAction =
   | "open_workout"
   | "open_nutrition"
@@ -18,28 +17,9 @@ export type AndroidWidgetAction =
   /** With the routine to start */
   | `start_routine:${string}`;
 
-export interface AndroidWidgetStatus {
-  pinSupported: boolean;
-  /** iPhone only: false when this copy was signed without the space the widgets read from. */
-  available?: boolean;
-  calendarCount: number;
-  nutritionCount: number;
-  quickActionsCount: number;
-  /** These three are missing in apps before 0.57. */
-  nextUpCount?: number;
-  weekCount?: number;
-  waterCount?: number;
-  lastUpdatedMs: number;
-}
-
 interface AnvilWidgetsPluginInterface {
   syncWidgetData(opts: { json: string }): Promise<{ ok: boolean }>;
   clearWidgetData(): Promise<{ ok: boolean }>;
-  getWidgetStatus(): Promise<AndroidWidgetStatus>;
-  requestPinWidget(opts: { type: AndroidWidgetType }): Promise<{
-    supported: boolean;
-    requested: boolean;
-  }>;
   getPendingWidgetAction(): Promise<{ action: string | null }>;
 }
 
@@ -165,26 +145,6 @@ export async function clearAndroidWidgets(): Promise<void> {
     await AnvilWidgets.clearWidgetData();
   } catch {
     // ignore on older APK versions
-  }
-}
-
-export async function getAndroidWidgetStatus(): Promise<AndroidWidgetStatus | null> {
-  if (!isNativeApp()) return null;
-  try {
-    return await AnvilWidgets.getWidgetStatus();
-  } catch {
-    return null;
-  }
-}
-
-export async function pinAndroidWidget(
-  type: AndroidWidgetType
-): Promise<{ supported: boolean; requested: boolean }> {
-  if (!isNativeApp()) return { supported: false, requested: false };
-  try {
-    return await AnvilWidgets.requestPinWidget({ type });
-  } catch {
-    return { supported: false, requested: false };
   }
 }
 

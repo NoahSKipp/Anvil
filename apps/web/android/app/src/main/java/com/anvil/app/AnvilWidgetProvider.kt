@@ -28,26 +28,21 @@ abstract class AnvilWidgetProvider : AppWidgetProvider() {
         }
     }
 
-    fun placed(context: Context): IntArray =
-        AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, javaClass))
-
     fun updateAll(context: Context) {
-        val ids = placed(context)
-        if (ids.isNotEmpty()) {
-            AppWidgetManager.getInstance(context).updateAppWidget(ids, buildRemoteViews(context))
-        }
+        val manager = AppWidgetManager.getInstance(context)
+        val ids = manager.getAppWidgetIds(ComponentName(context, javaClass))
+        if (ids.isNotEmpty()) manager.updateAppWidget(ids, buildRemoteViews(context))
     }
 
     companion object {
-        /** By the names src/lib/widgets.ts uses. */
-        val ALL: Map<String, AnvilWidgetProvider> by lazy {
-            mapOf(
-                "calendar" to WorkoutCalendarWidgetProvider(),
-                "nutrition" to NutritionWidgetProvider(),
-                "quick_actions" to QuickActionsWidgetProvider(),
-                "next_up" to NextUpWidgetProvider(),
-                "week" to WeekWidgetProvider(),
-                "water" to WaterWidgetProvider()
+        val ALL: List<AnvilWidgetProvider> by lazy {
+            listOf(
+                WorkoutCalendarWidgetProvider(),
+                NutritionWidgetProvider(),
+                QuickActionsWidgetProvider(),
+                NextUpWidgetProvider(),
+                WeekWidgetProvider(),
+                WaterWidgetProvider()
             )
         }
     }

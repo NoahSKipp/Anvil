@@ -34,7 +34,7 @@ read -r -d '' JS <<'EOF' || true
       nutrition: { date: day, dayType: "training", calories: 900, caloriesTarget: 2400, protein: 60, proteinTarget: 160, carbs: 90, carbsTarget: 260, fat: 30, fatTarget: 75, waterMl: 750, waterTargetMl: 2500 },
       week: { start: day, seconds: [3000, 0, 2400, 0, 0, 0, 0], workouts: 2 },
       plan: [{ date: day, kind: "train", routineId: "x", name: "Push day", exercises: 5, sets: 18, preview: "Bench Press", position: 1, total: 3, nextName: "" }] }) }),
-    await call("AnvilWidgets", "getWidgetStatus"), await call("AnvilWidgets", "getPendingWidgetAction"), await call("WorkoutNotification", "drain"),
+    await call("AnvilWidgets", "getPendingWidgetAction"), await call("WorkoutNotification", "drain"),
     await call("WorkoutNotification", "show", { workoutTitle: "Push day", exercise: "Bench Press (Barbell)", detail: "Set 3 of 4 · 80 kg × 8", restEndsAt: now + 110000, restTotalSeconds: 120, imageUrl: "", workoutStartedAt: now - 1500000 }),
     "secure=" + window.isSecureContext + " subtle=" + !!crypto.subtle + " uuid=" + !!crypto.randomUUID,
   ];

@@ -8,8 +8,6 @@ class WidgetsPlugin: CAPPlugin, CAPBridgedPlugin {
     let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "syncWidgetData", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "clearWidgetData", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "getWidgetStatus", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "requestPinWidget", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getPendingWidgetAction", returnType: CAPPluginReturnPromise),
     ]
 
@@ -36,29 +34,6 @@ class WidgetsPlugin: CAPPlugin, CAPBridgedPlugin {
         AnvilStore.clear()
         WidgetCenter.shared.reloadAllTimelines()
         call.resolve(["ok": true])
-    }
-
-    @objc func getWidgetStatus(_ call: CAPPluginCall) {
-        WidgetCenter.shared.getCurrentConfigurations { result in
-            let kinds = ((try? result.get()) ?? []).map(\.kind)
-            let count = { (kind: String) in kinds.filter { $0 == kind }.count }
-            call.resolve([
-                "pinSupported": false,
-                "available": Signing.appGroup != nil,
-                "calendarCount": count("calendar"),
-                "nutritionCount": count("nutrition"),
-                "quickActionsCount": count("quick_actions"),
-                "nextUpCount": count("next_up"),
-                "weekCount": count("week"),
-                "waterCount": count("water"),
-                "lastUpdatedMs": AnvilStore.load().lastUpdatedMs ?? 0,
-            ])
-        }
-    }
-
-    /// iOS has no way to add a widget from inside an app.
-    @objc func requestPinWidget(_ call: CAPPluginCall) {
-        call.resolve(["supported": false, "requested": false])
     }
 
     @objc func getPendingWidgetAction(_ call: CAPPluginCall) {
