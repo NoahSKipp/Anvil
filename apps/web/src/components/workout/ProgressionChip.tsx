@@ -12,6 +12,7 @@ import {
 import type { LoadView } from "../../lib/exercise-load";
 import type { Routine, WorkoutExercise } from "../../lib/types";
 import { useActiveWorkoutStore } from "../../stores/active-workout-store";
+import { usePlateaus } from "./PlateauCard";
 import { cn } from "../ui/primitives";
 
 const ACTION_LABEL: Record<ProgressionSuggestion["action"], string> = {
@@ -28,14 +29,17 @@ export function ProgressionChip({
   exIndex,
   unit,
   load,
+  onOpenDetail,
 }: {
   ex: WorkoutExercise;
   exIndex: number;
   unit: "kg" | "lb";
   load: LoadView;
+  onOpenDetail: () => void;
 }) {
   const updateSet = useActiveWorkoutStore((s) => s.updateSet);
   const [open, setOpen] = useState(false);
+  const plateau = usePlateaus()?.find((p) => p.exercise_id === ex.exercise_id);
   const eligible = ex.tracking_type === "weight_reps" || ex.tracking_type === "bodyweight_reps";
 
   const { data } = useQuery({
@@ -115,6 +119,13 @@ export function ProgressionChip({
             {open ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
           </button>
         </div>
+        {plateau && (
+          <button type="button" onClick={onOpenDetail} className="-mb-1 flex min-h-9 w-full items-center text-left text-xs text-ink-soft cursor-pointer">
+            <span>
+              No progress for {plateau.weeks} weeks. <span className="font-semibold text-ink underline">See what could help</span>
+            </span>
+          </button>
+        )}
         {open && (
           <div className="mt-2 space-y-1.5 text-xs text-ink-soft">
             {suggestion.reasons.map((r, i) => (
@@ -124,7 +135,6 @@ export function ProgressionChip({
               Est. 1RM {suggestion.e1rm} {unit}
               {suggestion.trend_pct !== null && ` · ${suggestion.trend_pct >= 0 ? "+" : ""}${suggestion.trend_pct}% vs recent`} · range{" "}
               {suggestion.rep_range.min}-{suggestion.rep_range.max}{routineRange ? " (your routine)" : ""} · confidence {suggestion.confidence}
-              {suggestion.status === "stalled" && " · plateau"}
             </p>
           </div>
         )}

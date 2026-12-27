@@ -18,6 +18,7 @@ import { ApiError, apiGet } from "../../lib/api";
 import { resolveExerciseMedia } from "../../lib/exercise-media";
 import type { Exercise } from "../../lib/types";
 import { withPassed, type RepRecord } from "../../lib/rep-records";
+import { PlateauCard } from "./PlateauCard";
 import { useAuthStore } from "../../stores/auth-store";
 import { Modal, cn } from "../ui/primitives";
 import { ExerciseDemoPlayer } from "./ExerciseMedia";
@@ -295,6 +296,8 @@ export function ExerciseDetailModal({
                   </button>
                 ))}
               </div>
+
+              <PlateauCard exerciseId={ex.id} unit={unit} />
 
               {sessions.length > 0 && (
                 <div>

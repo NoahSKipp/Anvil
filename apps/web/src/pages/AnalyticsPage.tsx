@@ -38,6 +38,7 @@ import { useBackHandler } from "../lib/back-navigation";
 import { MuscleDetails, type MuscleDays } from "../components/workout/MuscleDetails";
 import { MuscleMap } from "../components/workout/MuscleMap";
 import { useAuthStore } from "../stores/auth-store";
+import { PlateauList } from "../components/workout/PlateauCard";
 import { YearReviewCard } from "../components/year/YearReview";
 import { RanksCard } from "../components/social/RanksCard";
 import { Badge, Card, PageHeader, SegmentedTabs, SelectNative, cn } from "../components/ui/primitives";
@@ -268,7 +269,7 @@ function BodyDistribution() {
 
 type StatView = "sets" | "radar" | "body" | "lifts" | "volume" | "consistency" | "trend" | "records";
 
-export function AnalyticsPage() {
+export function AnalyticsPage({ onOpenExerciseDetail }: { onOpenExerciseDetail: (id: string) => void }) {
   const [view, setViewState] = useState<StatView | null>(null);
   // Remember where the list was scrolled so Back returns there instead of the top.
   const savedScroll = useRef<number | null>(null);
@@ -473,9 +474,10 @@ export function AnalyticsPage() {
     {
       id: "lifts",
       title: "Strength progression",
-      desc: "Estimated 1RM for any exercise you perform.",
+      desc: "Estimated 1RM for any exercise, and lifts without progress.",
       icon: TrendingUp,
-      node: (<>        <Card className="p-5 space-y-3">
+      node: (<><PlateauList onOpen={onOpenExerciseDetail} />
+        <Card className="p-5 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-sm font-semibold text-ink">
               <TrendingUp className="w-4 h-4 text-ink" />

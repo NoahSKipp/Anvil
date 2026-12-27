@@ -13,8 +13,9 @@
  *     is sized to the lifter's actual strength instead of a fixed percentage.
  *  4. Load jumps are ~2.5 % of the working weight (never below the smallest plate step, never
  *     above 5 %), the range recommended for intermediate lifters.
- *  5. Plateau and fatigue handling: no e1RM gain over 4 sessions flags a plateau; two sessions
- *     below the minimum reps, or a >3 % e1RM drop from the recent best, recommends a 10 % deload.
+ *  5. Fatigue handling: two sessions in a row below the minimum reps, or with an e1RM more than 5 %
+ *     below the recent best, recommend 10 % less load. Real plateaus take weeks to tell from chance;
+ *     the server finds those (api/src/services/plateau.ts).
  *     Long layoffs reduce the starting load (about 5 % after 3 weeks, 10 % after 6 weeks).
  *
  * Inputs are history sessions as returned by `/exercises/:id/history` (newest first).
@@ -135,7 +136,9 @@ export function suggestProgression(opts: {
   let status: ProgressionStatus = "new";
   if (hist.length >= 2) {
     const recentBestBefore = Math.max(...hist.slice(1, 5).map((h) => h.e1rm));
-    if (last.e1rm < recentBestBefore * 0.97) status = "regressing";
+    const low = Math.max(...hist.slice(2, 6).map((h) => h.e1rm)) * 0.95;
+    // One weak day is within the usual day-to-day variation of about 4 % (Grgic et al. 2020)
+    if (last.e1rm < low && hist[1].e1rm < low) status = "regressing";
     else if (hist.length >= 4 && earlierBest !== null && bestRecent <= earlierBest * 1.005) status = "stalled";
     else if (hist.length >= 4 && Math.max(...hist.slice(0, 2).map((h) => h.e1rm)) <= Math.max(...hist.slice(2, 4).map((h) => h.e1rm)) * 1.005 && last.e1rm <= recentBestBefore * 1.005) status = "stalled";
     else status = "progressing";
@@ -171,7 +174,7 @@ export function suggestProgression(opts: {
     reasons.push(
       missed && prevMissed
         ? `You were below ${repRange.min} reps in two sessions in a row at ${fmt(topW)}.`
-        : `Estimated 1RM dropped more than 3 % below your recent best.`
+        : `Estimated 1RM was more than 5 % below your recent best in two sessions in a row.`
     );
     reasons.push("A short 10 % deload lets fatigue clear; rebuild with the usual rep progression from here.");
   } else if (allHitTop && !grinding) {
@@ -194,7 +197,7 @@ export function suggestProgression(opts: {
   }
 
   if (status === "stalled" && action !== "deload") {
-    reasons.push("No estimated-1RM gain in your last four sessions: check sleep and calories, and if the next session stalls too, take a 10 % deload.");
+    reasons.push("No estimated-1RM gain in your last four sessions. That is still within the usual ups and downs, so keep going.");
   }
 
   if (daysSince > 21 && action !== "deload") {

@@ -54,13 +54,19 @@ describe("progression engine", () => {
     expect(s.weight).toBe(90);
   });
 
+  it("needs two weak sessions before it lowers the load", () => {
+    const good = [session(10, [[100, 7, 8]]), session(14, [[100, 7, 8]])];
+    expect(suggestProgression({ ...base, sessions: [session(3, [[100, 5, 8]]), ...good] })!.action).not.toBe("deload");
+    expect(suggestProgression({ ...base, sessions: [session(3, [[100, 5, 8]]), session(7, [[100, 5, 8]]), ...good] })!.action).toBe("deload");
+  });
+
   it("reduces the start load after a long layoff", () => {
     const s = suggestProgression({ ...base, sessions: [session(50, [[100, 6, 8]])] })!;
     expect(s.weight).toBeLessThan(100);
     expect(s.reasons[0]).toMatch(/days since/);
   });
 
-  it("flags a plateau after four sessions without e1RM gain", () => {
+  it("notices four sessions without e1RM gain", () => {
     const sessions = [session(3, [[100, 6, 8]]), session(7, [[100, 6, 8]]), session(10, [[100, 6, 8]]), session(14, [[100, 6, 8]]), session(18, [[100, 6, 8]])];
     const s = suggestProgression({ ...base, sessions })!;
     expect(s.status).toBe("stalled");

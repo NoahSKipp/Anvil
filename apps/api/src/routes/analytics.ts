@@ -5,6 +5,7 @@ import { z } from "zod";
 import { addDaysIsoDate, round1 } from "@anvil/shared";
 import { daySpan, userToday, workoutDay } from "../services/local-day.js";
 import { getDb } from "../db/client.js";
+import { findPlateaus } from "../services/plateau.js";
 import { bannerSeason, buildYearReview, MIN_WORKOUTS, reviewSeason, reviewYears } from "../services/year-review.js";
 import {
   bodyMetrics,
@@ -59,6 +60,19 @@ export const analyticsRoutes: FastifyPluginAsync = async (fastify) => {
       if (!review) return reply.code(404).send({ error: "not_found", message: "Not enough workouts in that year." });
       return reply.send(review);
     }
+  );
+
+  app.get(
+    "/plateaus",
+    {
+      preHandler: [app.authenticate(["analytics:read"])],
+      schema: {
+        tags: ["Analytics"],
+        summary: "Lifts without a new best for six weeks and six sessions, with what stands out in training, sleep and food",
+        security: [{ bearerAuth: [] }],
+      },
+    },
+    async (request) => ({ plateaus: await findPlateaus(request.auth.userId) })
   );
 
   app.get(

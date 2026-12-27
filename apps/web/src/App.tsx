@@ -670,7 +670,7 @@ function AnvilApp() {
           />
         )}
         {activeTab === "social" && <SocialPage target={socialTarget} onTargetConsumed={clearSocialTarget} />}
-        {activeTab === "analytics" && <AnalyticsPage />}
+        {activeTab === "analytics" && <AnalyticsPage onOpenExerciseDetail={setDetailExerciseId} />}
         {activeTab === "settings" && (
           <SettingsPage
             initialSection={settingsInitialSection}

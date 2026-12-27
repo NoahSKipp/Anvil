@@ -645,7 +645,7 @@ function SortableActiveExercise({
         <PrivateExerciseNote exerciseId={ex.exercise_id} open={notesOpen} />
       </div>
 
-      <ProgressionChip ex={ex} exIndex={exIndex} unit={unit} load={load} />
+      <ProgressionChip ex={ex} exIndex={exIndex} unit={unit} load={load} onOpenDetail={onOpenDetail} />
 
       {/* Sets Table */}
       <div className="px-2 pb-3 pt-1">
