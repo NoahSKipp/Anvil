@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { buildApp } from "../app.js";
 import { closeDb, getDb } from "../db/client.js";
 import { runMigrations } from "../db/migrate.js";
@@ -180,7 +180,7 @@ describe("burned calories opt-in", () => {
     expect(on.target.calories_kcal).toBe(off.target.calories_kcal + 450);
   });
 
-  it("falls back to the total and to workouts without raising the goal", async () => {
+  it("estimates from the total, or falls back to workouts", async () => {
     const date = "2026-01-16";
     const at = new Date(`${date}T12:00:00Z`);
     await getDb().insert(healthConnectDaily).values({ userId: ids[1], recordedDate: date, activeCaloriesKcal: 0, totalCaloriesKcal: 2100 });
@@ -190,6 +190,20 @@ describe("burned calories opt-in", () => {
     const get = async (d: string) =>
       (await app.inject({ method: "GET", url: `/api/v1/nutrition/logs?from=${d}`, headers: h(1) })).json().days[0];
     expect(await get(date)).toMatchObject({ active_calories_kcal: 0, burned_calories_kcal: 0, workout_burned_kcal: 180, total_burned_kcal: 2100, health_synced: true });
+
+    // With height, age and weight known, what the body burns at rest comes off the total
+    const profile = { sex: "male" as const, age: 30, height_cm: 180, weight_kg: 80, activity_level: "light" as const, goal: "maintenance" as const, rate: "mild" as const, protein_g_per_kg: 2, fat_pct: 25, training_day_kcal_delta: 0 };
+    const setProfile = (nutritionProfile: typeof profile | null) => getDb().update(users).set({ nutritionProfile }).where(eq(users.id, ids[1]));
+    await setProfile(profile); // 1780 kcal a day
+    const goal = (await get(date)).target.calories_kcal;
+    expect(await get(date)).toMatchObject({ active_calories_kcal: 320, active_estimated: true, burned_calories_kcal: 320 });
+    // Synced at noon: only half a day at rest
+    await getDb().update(healthConnectDaily).set({ syncedAt: at }).where(eq(healthConnectDaily.recordedDate, date));
+    const noon = await get(date);
+    expect(noon.active_calories_kcal).toBe(1210);
+    expect(noon.target.calories_kcal).toBe(goal + 1210 - 320);
+    await setProfile(null);
+
     expect(await get("2026-01-17")).toMatchObject({ workout_burned_kcal: 0, total_burned_kcal: 0, health_synced: false });
   });
 });

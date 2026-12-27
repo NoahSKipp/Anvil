@@ -58,6 +58,7 @@ export function blankDay(date: string, like: DayNutrition): DayNutrition {
     day_type_source: "default",
     burned_calories_kcal: 0,
     active_calories_kcal: 0,
+    active_estimated: false,
     total_burned_kcal: 0,
     workout_burned_kcal: 0,
     health_synced: false,

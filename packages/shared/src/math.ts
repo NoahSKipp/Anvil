@@ -265,6 +265,11 @@ function buildDayGoal(
   };
 }
 
+/** What the body burns in a day without moving (Mifflin-St Jeor). */
+export function restingKcalPerDay(p: Pick<NutritionCalculatorInput, "sex" | "age" | "height_cm" | "weight_kg">): number {
+  return Math.round(10 * p.weight_kg + 6.25 * p.height_cm - 5 * p.age + (p.sex === "male" ? 5 : -161));
+}
+
 /**
  * Calculates BMR (Mifflin-St Jeor), TDEE, and daily macro targets for
  * Fat Loss, Maintenance, or Muscle Gain in both unified and split modes.
@@ -272,10 +277,7 @@ function buildDayGoal(
 export function calculateNutritionTargets(
   input: NutritionCalculatorInput
 ): NutritionCalculatorResult {
-  const sexConst = input.sex === "male" ? 5 : -161;
-  const bmr = Math.round(
-    10 * input.weight_kg + 6.25 * input.height_cm - 5 * input.age + sexConst
-  );
+  const bmr = restingKcalPerDay(input);
   const tdee = Math.round(bmr * (ACTIVITY_MULTIPLIERS[input.activity_level] ?? 1.55));
   const rate = input.rate ?? "moderate";
   const floorKcal = input.sex === "male" ? 1500 : 1200;

@@ -321,6 +321,8 @@ export interface DayNutrition {
   burned_calories_kcal?: number;
   /** Burned calories from health sync, always. A server before 0.57 leaves it out. */
   active_calories_kcal?: number;
+  /** The watch only sent the total: worked out by taking off what the body burns at rest */
+  active_estimated?: boolean;
   /** Everything burned, also at rest. A server before 0.57.2 leaves out this and the next two. */
   total_burned_kcal?: number;
   /** From the workouts of the day, when health sync has no active calories */
@@ -421,6 +423,7 @@ export interface HealthConnectDay {
   date: string;
   steps: number;
   active_calories_kcal: number;
+  active_estimated?: boolean;
   total_calories_kcal: number;
   sleep_minutes: number;
   resting_heart_rate_bpm: number | null;

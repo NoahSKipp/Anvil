@@ -595,7 +595,8 @@ export function DashboardPage({
                     <Flame className="w-3.5 h-3.5 text-warning" /> Active kcal
                   </div>
                   <div className="font-stat text-2xl font-semibold text-ink tabular-nums mt-1">
-                    {hcToday.active_calories_kcal.toLocaleString()}
+                    {hcToday.active_estimated ? "~" : ""}
+              {hcToday.active_calories_kcal.toLocaleString()}
                   </div>
                 </div>
                 <div className="rounded-xl bg-ink/[0.04] p-3">

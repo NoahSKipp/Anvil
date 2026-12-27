@@ -4,6 +4,7 @@ import { and, desc, eq, gte, sql } from "drizzle-orm";
 import { z } from "zod";
 import { IsoDateSchema, addDaysIsoDate } from "@anvil/shared";
 import { userToday } from "../services/local-day.js";
+import { activeCalories } from "../services/burned.js";
 import { getDb } from "../db/client.js";
 import { bodyMetrics, healthConnectDaily } from "../db/schema.js";
 
@@ -168,7 +169,11 @@ export const healthConnectRoutes: FastifyPluginAsync = async (fastify) => {
         )
         .orderBy(desc(healthConnectDaily.recordedDate));
 
-      const serialized = rows.map(serializeDaily);
+      const active = await activeCalories(request.auth.userId, rows);
+      const serialized = rows.map((r) => {
+        const burned = active.get(r.recordedDate)!;
+        return { ...serializeDaily(r), active_calories_kcal: burned.kcal, active_estimated: burned.estimated };
+      });
       const todayRow = serialized.find((r) => r.date === today) ?? serialized[0] ?? null;
 
       const avg = (arr: number[]) =>

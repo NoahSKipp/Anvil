@@ -226,6 +226,7 @@ export function HealthConnectCard() {
           <div className="rounded-lg bg-well border border-ink/[0.06] p-2.5">
             <div className="text-xs text-ink-faint ">Active kcal</div>
             <div className="font-mono text-sm font-bold text-ink tabular-nums">
+              {summary.today.active_estimated ? "~" : ""}
               {summary.today.active_calories_kcal.toLocaleString()}
             </div>
           </div>

@@ -32,6 +32,7 @@ import {
 import { getConfig } from "../config.js";
 import { hit, limit } from "../services/rate-limit.js";
 import { daySpan, userToday, workoutDay } from "../services/local-day.js";
+import { activeCalories } from "../services/burned.js";
 import { getBlockedPeerIds } from "../services/moderation.js";
 import { languageName, parseMealWithAi, resolveUserAiConfig } from "../services/ai-meal-parser.js";
 
@@ -201,15 +202,17 @@ async function resolveGoalForDate(db: Database, userId: string, date: string) {
     .where(eq(users.id, userId))
     .limit(1);
   const [hc] = await db
-    .select({ active: healthConnectDaily.activeCaloriesKcal, total: healthConnectDaily.totalCaloriesKcal })
+    .select()
     .from(healthConnectDaily)
     .where(and(eq(healthConnectDaily.userId, userId), eq(healthConnectDaily.recordedDate, date)))
     .limit(1);
-  const burned = Math.max(0, Math.round(hc?.active ?? 0));
+  const found = hc ? (await activeCalories(userId, [hc])).get(date) : undefined;
+  const burned = found?.kcal ?? 0;
   const activity = {
     active_calories_kcal: burned,
+    active_estimated: found?.estimated ?? false,
     // Some watches write only the total, others only the workouts: shown when nothing better is known
-    total_burned_kcal: Math.max(0, Math.round(hc?.total ?? 0)),
+    total_burned_kcal: Math.max(0, Math.round(hc?.totalCaloriesKcal ?? 0)),
     workout_burned_kcal: burned > 0 ? 0 : await burnedInWorkouts(db, userId, date),
     health_synced: Boolean(hc),
   };

@@ -213,7 +213,8 @@ class HealthConnectPlugin : Plugin() {
                     val date = today.minusDays(offset.toLong())
                     val dayStart = date.atStartOfDay(zone).toInstant()
                     val dayEnd = date.plusDays(1).atStartOfDay(zone).toInstant()
-                    val range = TimeRangeFilter.between(dayStart, dayEnd)
+                    // Today only up to now: totals would otherwise count the rest of the day at rest
+                    val range = TimeRangeFilter.between(dayStart, minOf(dayEnd, maxOf(Instant.now(), dayStart.plusSeconds(1))))
 
                     val dayObj = JSObject()
                     dayObj.put("date", date.toString())
