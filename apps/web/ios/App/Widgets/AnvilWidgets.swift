@@ -297,6 +297,12 @@ struct AnvilMark: Shape {
     }
 }
 
+struct Logo: View {
+    var body: some View {
+        AnvilMark().fill(Color.chalk).frame(width: 17, height: 17).accessibilityHidden(true)
+    }
+}
+
 /// The logo and what the widget is about
 struct Heading: View {
     let text: String
@@ -304,7 +310,7 @@ struct Heading: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            AnvilMark().fill(Color.chalk).frame(width: 17, height: 17).accessibilityHidden(true)
+            Logo()
             Text(text).font(.caption.weight(.semibold)).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.7)
         }
     }
@@ -580,7 +586,11 @@ struct NutritionView: View {
                 Text(Copy.whole(day.calories)).font(.number(28)).monospacedDigit().foregroundStyle(Color.chalk)
                 if family != .systemSmall {
                     Text("/ \(Copy.whole(day.caloriesTarget)) kcal").font(.caption).foregroundStyle(Color.chalkMuted)
-                    Spacer()
+                }
+                Spacer(minLength: 4)
+                // Shapes have no baseline: the middle of the logo goes to the middle of the number
+                Logo().alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 10 }
+                if family != .systemSmall {
                     Link(destination: DeepLink.url("quick_food")) {
                         Image(systemName: "plus").font(.system(size: 14, weight: .bold)).foregroundStyle(Color.slate)
                             .frame(width: 30, height: 30).background(Color.ember, in: RoundedRectangle(cornerRadius: 9))
@@ -652,8 +662,12 @@ struct QuickActionsView: View {
         let month = entry.month
         let left = entry.day.caloriesTarget - entry.day.calories
         VStack(alignment: .leading, spacing: 3) {
-            Text(Copy.pick("\(month.streakDays) day streak", "\(month.streakDays) Tage Serie"))
-                .font(.title3.bold()).foregroundStyle(Color.chalk)
+            HStack {
+                Text(Copy.pick("\(month.streakDays) day streak", "\(month.streakDays) \(month.streakDays == 1 ? "Tag" : "Tage") Serie"))
+                    .font(.title3.bold()).foregroundStyle(Color.chalk)
+                Spacer(minLength: 4)
+                Logo()
+            }
             Text(Copy.pick(
                 "\(month.workoutCount) workout\(month.workoutCount == 1 ? "" : "s") this month",
                 "\(month.workoutCount) Workout\(month.workoutCount == 1 ? "" : "s") diesen Monat"
