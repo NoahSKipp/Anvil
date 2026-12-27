@@ -1,3 +1,4 @@
+import { Flame } from "lucide-react";
 import { useAppearance } from "../../lib/appearance";
 import { cn } from "../ui/primitives";
 
@@ -62,8 +63,12 @@ export function MacroRings({
   totals,
   target,
   burnedKcal = 0,
+  burnedCounts = false,
 }: {
+  /** From health sync, also when it isn't added to the goal */
   burnedKcal?: number;
+  /** The goal already contains the burned calories */
+  burnedCounts?: boolean;
   totals: {
     calories_kcal: number;
     protein_g: number;
@@ -103,8 +108,18 @@ export function MacroRings({
     <div className="mt-1.5 flex justify-between gap-3 text-xs text-ink-muted tabular-nums">
       <span>{food.toLocaleString()} eaten</span>
       <span>
-        {goal.toLocaleString()} goal{burnedKcal > 0 ? ` (${Math.round(burnedKcal)} burned)` : ""}
+        {goal.toLocaleString()} goal
       </span>
+    </div>
+  );
+
+  const burned = burnedKcal > 0 && (
+    <div className="mt-3 flex items-center gap-2 border-t border-ink/[0.06] pt-3 text-sm">
+      <Flame className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+      <span className="text-ink">
+        <span className="font-stat text-lg font-bold leading-none">{Math.round(burnedKcal).toLocaleString()}</span> kcal burned
+      </span>
+      <span className="ml-auto text-right text-xs text-ink-muted">{burnedCounts ? "Added to your goal" : "Not added to your goal"}</span>
     </div>
   );
 
@@ -138,6 +153,7 @@ export function MacroRings({
             </div>
           </div>
           {eatenOfGoal}
+          {burned}
         </div>
       ) : (
         <div>
@@ -154,6 +170,7 @@ export function MacroRings({
             />
           </div>
           {eatenOfGoal}
+          {burned}
         </div>
       )}
 

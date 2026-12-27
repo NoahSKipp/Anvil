@@ -166,6 +166,7 @@ describe("burned calories opt-in", () => {
 
     const off = await get();
     expect(off.burned_calories_kcal).toBe(0);
+    expect(off.active_calories_kcal).toBe(450);
 
     await app.inject({
       method: "PATCH",
@@ -175,6 +176,7 @@ describe("burned calories opt-in", () => {
     });
     const on = await get();
     expect(on.burned_calories_kcal).toBe(450);
+    expect(on.active_calories_kcal).toBe(450);
     expect(on.target.calories_kcal).toBe(off.target.calories_kcal + 450);
   });
 });

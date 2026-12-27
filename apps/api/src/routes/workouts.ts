@@ -840,7 +840,7 @@ export const workoutsRoutes: FastifyPluginAsync = async (fastify) => {
         .limit(1);
       if (existing) {
         const [hydrated] = await hydrateWorkouts(db, [existing], { includePreviousSets: true });
-        return reply.send({ workout: hydrated, resumed: true });
+        return reply.send({ workout: hydrated, resumed: existing.id !== request.body.id });
       }
 
       const b = request.body;
@@ -867,14 +867,21 @@ export const workoutsRoutes: FastifyPluginAsync = async (fastify) => {
         const [workout] = await tx
           .insert(workouts)
           .values({
+            id: b.id,
             userId: request.auth.userId,
             routineId,
             title,
             status: "in_progress",
-            startTime: new Date(),
+            startTime: b.start_time ? new Date(b.start_time) : new Date(),
             timeZone: zone,
           })
+          .onConflictDoNothing({ target: workouts.id })
           .returning();
+        if (!workout) {
+          const err = new Error("This workout was already finished.") as Error & { statusCode?: number };
+          err.statusCode = 409;
+          throw err;
+        }
 
         if (routineId) {
           const rExercises = await tx
@@ -1012,22 +1019,49 @@ export const workoutsRoutes: FastifyPluginAsync = async (fastify) => {
     },
     async (request, reply) => {
       const db = getDb();
-      const [existing] = await db
-        .select()
-        .from(workouts)
-        .where(
-          and(
-            eq(workouts.id, request.params.id),
-            eq(workouts.userId, request.auth.userId),
-            eq(workouts.status, "in_progress")
-          )
-        )
-        .limit(1);
-      if (!existing) {
+      const b = request.body;
+      const mine = and(eq(workouts.id, request.params.id), eq(workouts.userId, request.auth.userId));
+      let [existing] = await db.select().from(workouts).where(mine).limit(1);
+      if (existing?.status === "completed") {
+        // Finished before, and only the answer got lost
+        const [done] = await hydrateWorkouts(db, [existing]);
+        return reply.send({
+          workout: done,
+          new_prs: [],
+          routine_diff_detected: false,
+          routine_diff_summary: [],
+          routine_updated: false,
+          post_id: null,
+          post_visibility: null,
+        });
+      }
+      if (!existing && b.started_offline) {
+        const routineId = b.started_offline.routine_id ?? null;
+        const [routine] = routineId
+          ? await db
+              .select({ id: routines.id })
+              .from(routines)
+              .where(and(eq(routines.id, routineId), eq(routines.userId, request.auth.userId)))
+              .limit(1)
+          : [];
+        [existing] = await db
+          .insert(workouts)
+          .values({
+            id: request.params.id,
+            userId: request.auth.userId,
+            routineId: routine?.id ?? null,
+            title: b.title?.trim() || "New Workout",
+            status: "in_progress",
+            startTime: new Date(b.started_offline.start_time),
+            timeZone: await zoneForWorkout(request.auth.userId),
+          })
+          .onConflictDoNothing({ target: workouts.id })
+          .returning();
+      }
+      if (!existing || existing.status !== "in_progress") {
         return reply.code(404).send({ error: "not_found", message: "Active workout not found." });
       }
 
-      const b = request.body;
       const endTime = b.end_time ? new Date(b.end_time) : new Date();
       const durationSeconds =
         b.duration_seconds ??

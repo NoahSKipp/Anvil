@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Info, Plus, ScanBarcode, Search, Sparkles, Star, Trash2, Utensils } from "lucide-react";
+import { Info, Plus, ScanBarcode, Search, Sparkles, Star, Trash2, Utensils, WifiOff } from "lucide-react";
 import type { MealSlot } from "@anvil/shared";
 import { apiDelete, apiGet, apiPost, apiPut } from "../../lib/api";
+import { useConnection } from "../../lib/offline/connection";
 import { maybeAutoWriteNutrition } from "../../lib/health-connect";
 import type { FoodItem, Recipe } from "../../lib/types";
 import { Badge, Button, Input, Label, Modal, SelectNative, cn, useToast } from "../ui/primitives";
@@ -91,6 +92,7 @@ export function FoodSearchModal({
     }
   }, [open]);
 
+  const offline = useConnection((s) => s.offline);
   const { data: foodsData, isFetching } = useQuery({
     queryKey: ["foods-search", debouncedQuery, source],
     queryFn: () => {
@@ -467,6 +469,11 @@ export function FoodSearchModal({
               </SelectNative>
             </div>
 
+            {offline && (
+              <p className="flex items-center gap-1.5 text-xs text-ink-muted">
+                <WifiOff className="w-3.5 h-3.5 shrink-0" /> Offline: only foods this device already knows. Quick Add works too.
+              </p>
+            )}
             <div className="max-h-[50vh] overflow-y-auto rounded-xl border border-ink/[0.06] bg-well divide-y divide-ink/[0.06]">
               {isFetching && displayedFoods.length === 0 ? (
                 <div className="p-6 text-center text-xs text-ink-muted">Searching databases...</div>

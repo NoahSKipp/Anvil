@@ -40,6 +40,8 @@ export function syncHealthConnect(qc: QueryClient, lookback = 7): Promise<Health
     setHealthConnectPrefs({ lastSyncedAt: res.synced_at });
     qc.invalidateQueries({ queryKey: ["health-connect"] });
     qc.invalidateQueries({ queryKey: ["body-metrics"] });
+    // The day shows what was burned
+    qc.invalidateQueries({ queryKey: ["nutrition"] });
     return res;
   })().finally(() => {
     inFlight = null;

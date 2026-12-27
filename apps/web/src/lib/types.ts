@@ -229,6 +229,8 @@ export interface Workout {
   exercise_timeline?: ExerciseTimelineSegment[];
   personal_records: PersonalRecord[];
   exercises: WorkoutExercise[];
+  /** Finished offline and not sent yet */
+  waiting?: boolean;
 }
 
 export interface FoodItem {
@@ -306,6 +308,8 @@ export interface NutritionLogEntry {
   sugar_g: number;
   sodium_mg: number;
   notes: string | null;
+  /** Tracked offline and not sent yet */
+  waiting?: boolean;
 }
 
 export interface DayNutrition {
@@ -313,7 +317,10 @@ export interface DayNutrition {
   target_mode?: "same" | "split";
   day_type: "training" | "rest";
   day_type_source: "override" | "auto_workout" | "default";
+  /** Burned calories that were added to the goal, 0 when the user doesn't want that */
   burned_calories_kcal?: number;
+  /** Burned calories from health sync, always. A server before 0.57 leaves it out. */
+  active_calories_kcal?: number;
   target: {
     calories_kcal: number;
     protein_g: number;

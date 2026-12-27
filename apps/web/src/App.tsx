@@ -48,13 +48,19 @@ import { FoodSearchModal } from "./components/nutrition/FoodSearchModal";
 import { AiMealParserModal } from "./components/nutrition/AiMealParserModal";
 import { BarcodeScannerModal } from "./components/nutrition/BarcodeScannerModal";
 import { FoodDetailModal } from "./components/nutrition/FoodDetailModal";
+import { OfflineNotice } from "./components/layout/OfflineNotice";
+import { OfflineError } from "./lib/offline/connection";
+import { useOfflineSync } from "./lib/offline/use-offline-sync";
 
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 20_000,
-      retry: 1,
+      retry: (count, err) => count < 1 && !(err instanceof OfflineError),
+      // The app answers from the device while offline, so nothing may be paused
+      networkMode: "always",
     },
+    mutations: { networkMode: "always" },
   },
 });
 
@@ -364,6 +370,7 @@ function AnvilApp() {
   }, [user]);
 
   const userId = user?.id;
+  useOfflineSync(qc, userId);
   useEffect(() => {
     if (userId && modeFlagsNow.workouts) startPhoneNotifications();
   }, [userId, modeFlagsNow.workouts]);
@@ -600,6 +607,7 @@ function AnvilApp() {
         onTabChange={navigateTab}
         onOpenQuickActions={() => setQuickActionOpen(true)}
         onOpenNotifications={() => setNotificationsOpen(true)}
+        notice={<OfflineNotice />}
         unreadNotifications={unreadNotifications}
         onOpenUpdateSettings={() => openSettingsSection("updates")}
         headerAction={

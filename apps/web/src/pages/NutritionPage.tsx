@@ -13,6 +13,7 @@ import {
   Plus,
   Scale,
   Camera,
+  CloudUpload,
   Trash2,
   UtensilsCrossed,
 } from "lucide-react";
@@ -319,7 +320,7 @@ export function NutritionPage({
 
   const SECTION_RINGS = day ? (
     <Card className="p-5">
-      <MacroRings totals={day.totals} target={day.target} burnedKcal={day.burned_calories_kcal} />
+      <MacroRings totals={day.totals} target={day.target} burnedKcal={day.active_calories_kcal ?? day.burned_calories_kcal} burnedCounts={Boolean(day.burned_calories_kcal)} />
     </Card>
   ) : null;
 
@@ -485,6 +486,9 @@ export function NutritionPage({
                             <span className="truncate text-sm font-medium text-ink-soft">
                               {entry.name}
                             </span>
+                          )}
+                          {entry.waiting && (
+                            <CloudUpload className="w-3.5 h-3.5 shrink-0 text-ink-faint" aria-label="Waiting to be sent" />
                           )}
                           {entry.entry_type === "ai_parsed" && <Badge tone="blue">AI</Badge>}
                           {entry.entry_type === "recipe" && <Badge tone="emerald">Recipe</Badge>}

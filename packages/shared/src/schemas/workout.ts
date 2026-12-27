@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ClientIdSchema, ClientTimeSchema } from "./nutrition.js";
 import { PhotoDataUrlSchema } from "./auth.js";
 import {
   EquipmentTypeSchema,
@@ -131,8 +132,11 @@ export const CreateWorkoutSchema = z.object({
 });
 
 export const StartActiveWorkoutSchema = z.object({
+  /** Chosen by the app, so a workout started without a connection keeps its id. */
+  id: ClientIdSchema.optional(),
   title: z.string().min(1).max(200).optional(),
   routine_id: z.string().nullable().optional(),
+  start_time: ClientTimeSchema.optional(),
 });
 
 export const UpdateActiveWorkoutSchema = z.object({
@@ -148,6 +152,10 @@ export const FinishActiveWorkoutSchema = z.object({
   end_time: z.string().optional(),
   duration_seconds: z.number().int().min(0).max(86400).optional(),
   update_routine: z.boolean().default(false),
+  /** Set when the workout was started without a connection and the server has never seen it. */
+  started_offline: z
+    .object({ start_time: ClientTimeSchema, routine_id: z.uuid().nullable().optional() })
+    .optional(),
   is_private: z.boolean().optional(),
   gym: z.string().trim().max(120).nullable().optional(),
   photo_url: PhotoDataUrlSchema.max(1_200_000).nullable().optional(),

@@ -3,12 +3,16 @@ import { findCurrentSet } from "../lib/current-set";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { SetType } from "@anvil/shared";
-import { apiDelete, apiGet, apiPost, apiPut } from "../lib/api";
+import { apiDelete, apiGet, apiPost, apiPut, sendFinishedWorkout } from "../lib/api";
+import { OfflineError, isOffline } from "../lib/offline/connection";
+import { isWaitingFor, newId } from "../lib/offline/waiting";
+import { finishedLocally, workoutFromRoutine } from "../lib/offline/local-workout";
 import type {
   Exercise,
   HeartRateSample,
   PersonalRecord,
   PreviousSet,
+  Routine,
   Workout,
   WorkoutExercise,
   WorkoutSet,
@@ -42,10 +46,16 @@ export interface FinishResult {
   post_id?: string | null;
   post_visibility?: "public" | "friends" | "private" | null;
   hevy?: HevyCrosspostResult;
+  /** Finished without a connection: the server gets it later. */
+  waiting?: boolean;
 }
 
 interface ActiveWorkoutState {
   workout: Workout | null;
+  /** The open workout was started without a connection and the server doesn't have it yet. */
+  onlyHere: boolean;
+  /** Changes since the server last took the open workout */
+  unsent: boolean;
   sheetOpen: boolean;
   syncing: boolean;
   lastSyncedAt: string | null;
@@ -169,14 +179,30 @@ function scheduleServerSync(get: () => ActiveWorkoutState, set: (s: Partial<Acti
       void pushActiveWorkoutToWear(payload);
     }
   }
+  if (!get().unsent) set({ unsent: true });
   if (syncTimeout) clearTimeout(syncTimeout);
   syncTimeout = setTimeout(async () => {
     const current = get().workout;
-    if (!current) return;
+    if (!current || isOffline()) return;
     set({ syncing: true });
     try {
+      if (get().onlyHere) {
+        const { workout, resumed } = await apiPost<{ workout: Workout; resumed?: boolean }>("/api/v1/workouts/active", {
+          id: current.id,
+          title: current.title,
+          routine_id: current.routine_id,
+          start_time: current.start_time,
+        });
+        // Another device has a workout open: this one is sent when it is finished
+        if (resumed || workout.id !== current.id) return set({ syncing: false });
+        set({ onlyHere: false });
+      }
       await apiPut(`/api/v1/workouts/active/${current.id}`, serializePayload(current));
-      set({ syncing: false, lastSyncedAt: new Date().toISOString() });
+      set({
+        syncing: false,
+        lastSyncedAt: new Date().toISOString(),
+        ...(get().workout === current ? { unsent: false } : {}),
+      });
     } catch {
       set({ syncing: false });
     }
@@ -197,6 +223,39 @@ function ensureClientIds(w: Workout): Workout {
   };
 }
 
+async function previousSetsOf(exerciseId: string): Promise<PreviousSet[]> {
+  try {
+    return (await apiGet<{ sets: PreviousSet[] }>(`/api/v1/exercises/${exerciseId}/previous-sets`)).sets;
+  } catch {
+    return [];
+  }
+}
+
+/** Opens a workout on the server, or only on this device when the server can't be reached. */
+async function openWorkout(opts: { routineId?: string; title?: string }) {
+  const id = newId();
+  if (!isOffline()) {
+    try {
+      const data = await apiPost<{ workout: Workout; resumed?: boolean }>("/api/v1/workouts/active", {
+        id,
+        routine_id: opts.routineId ?? null,
+        title: opts.title,
+      });
+      // The workout still open there may be one that was finished here and is waiting to be sent
+      if (!data.resumed || !isWaitingFor(data.workout.id)) return { ...data, onlyHere: false };
+    } catch (err) {
+      if (!(err instanceof OfflineError)) throw err;
+    }
+  }
+  let routine: Routine | undefined;
+  if (opts.routineId) {
+    routine = (await apiGet<{ routines: Routine[] }>("/api/v1/routines")).routines.find((r) => r.id === opts.routineId);
+    if (!routine) throw new OfflineError("You're offline, and this routine is not saved on this device yet.");
+  }
+  const previous = await Promise.all((routine?.exercises ?? []).map((e) => previousSetsOf(e.exercise_id)));
+  return { workout: workoutFromRoutine(id, opts.title, routine, previous), resumed: false, onlyHere: true };
+}
+
 /** Starting over an open workout would silently reopen or overwrite it. */
 function assertNoActiveWorkout(w: Workout | null): void {
   if (w) throw new Error(`"${w.title}" is still in progress. Finish or discard it first.`);
@@ -206,6 +265,8 @@ export const useActiveWorkoutStore = create<ActiveWorkoutState>()(
   persist(
     (set, get) => ({
       workout: null,
+      onlyHere: false,
+      unsent: false,
       sheetOpen: false,
       syncing: false,
       lastSyncedAt: null,
@@ -331,14 +392,20 @@ export const useActiveWorkoutStore = create<ActiveWorkoutState>()(
 
       hydrateFromServer: async () => {
         try {
+          if (get().onlyHere && get().workout) return scheduleServerSync(get, set);
           const data = await apiGet<{ workout: Workout | null }>("/api/v1/workouts/active");
+          if (get().onlyHere && get().workout) return;
+          if (data.workout && isWaitingFor(data.workout.id)) return;
           if (data.workout) {
             const local = get().workout;
             if (!local || local.id !== data.workout.id) {
-              set({ workout: ensureClientIds(data.workout) });
+              set({ workout: ensureClientIds(data.workout), onlyHere: false, unsent: false });
+            } else if (get().unsent) {
+              // Sets done without a connection
+              scheduleServerSync(get, set);
             }
           } else if (get().workout) {
-            set({ workout: null, sheetOpen: false, restTimer: null });
+            set({ workout: null, onlyHere: false, sheetOpen: false, restTimer: null });
           }
         } catch {
           // stay resilient offline with local storage draft
@@ -347,13 +414,12 @@ export const useActiveWorkoutStore = create<ActiveWorkoutState>()(
 
       startWorkout: async (opts) => {
         assertNoActiveWorkout(get().workout);
-        const data = await apiPost<{ workout: Workout; resumed?: boolean }>("/api/v1/workouts/active", {
-          routine_id: opts?.routineId ?? null,
-          title: opts?.title,
-        });
+        const data = await openWorkout({ routineId: opts?.routineId, title: opts?.title });
         const w = ensureClientIds(data.workout);
         set({
           workout: w,
+          onlyHere: data.onlyHere,
+          unsent: data.onlyHere,
           sheetOpen: true,
           restTimer: null,
           liveBpm: null,
@@ -653,13 +719,11 @@ export const useActiveWorkoutStore = create<ActiveWorkoutState>()(
 
       startFromHistory: async (source) => {
         assertNoActiveWorkout(get().workout);
-        const data = await apiPost<{ workout: Workout; resumed?: boolean }>("/api/v1/workouts/active", {
-          title: source.title,
-        });
+        const data = await openWorkout({ title: source.title });
         if (data.resumed) {
           // Another device has a workout open: show it instead of overwriting its sets.
           const open = ensureClientIds(data.workout);
-          set({ workout: open, sheetOpen: true, restTimer: null });
+          set({ workout: open, onlyHere: false, sheetOpen: true, restTimer: null });
           throw new Error(`"${open.title}" was still in progress, so it was reopened.`);
         }
         const nowTs = Date.now();
@@ -698,6 +762,8 @@ export const useActiveWorkoutStore = create<ActiveWorkoutState>()(
         };
         set({
           workout: nextWorkout,
+          onlyHere: data.onlyHere,
+          unsent: data.onlyHere,
           sheetOpen: true,
           restTimer: null,
           liveBpm: null,
@@ -743,8 +809,10 @@ export const useActiveWorkoutStore = create<ActiveWorkoutState>()(
           1,
           Math.round((Date.now() - new Date(w.start_time).getTime()) / 1000)
         );
-        const res = await apiPost<FinishResult>(`/api/v1/workouts/active/${w.id}/finish`, {
+        const body = {
           ...serializePayload(w),
+          // Lets the server take it even if it never heard of this workout
+          started_offline: { start_time: w.start_time, routine_id: w.routine_id },
           duration_seconds: elapsed,
           update_routine: updateRoutine,
           ...(isPrivate !== undefined ? { is_private: isPrivate } : {}),
@@ -753,13 +821,19 @@ export const useActiveWorkoutStore = create<ActiveWorkoutState>()(
           ...(samples.length > 0 ? { heart_rate_samples: samples } : {}),
           ...(activeCals > 0 ? { active_calories_kcal: Math.round(activeCals) } : {}),
           ...(deviceName ? { wear_device_name: deviceName } : {}),
-        });
+        };
+        const res = await sendFinishedWorkout<FinishResult>(
+          w.id,
+          body,
+          finishedLocally(w, elapsed, { samples, activeCalories: activeCals, deviceName, gym })
+        );
         if (isWearSyncSupported()) {
           void notifyWearWorkoutFinished(w.id);
           void clearWearHeartRateSession();
         }
         set({
           workout: null,
+          onlyHere: false,
           sheetOpen: false,
           restTimer: null,
           lastSyncedAt: null,
@@ -785,6 +859,7 @@ export const useActiveWorkoutStore = create<ActiveWorkoutState>()(
         }
         set({
           workout: null,
+          onlyHere: false,
           sheetOpen: false,
           restTimer: null,
           lastSyncedAt: null,
@@ -798,6 +873,7 @@ export const useActiveWorkoutStore = create<ActiveWorkoutState>()(
         if (syncTimeout) clearTimeout(syncTimeout);
         set({
           workout: null,
+          onlyHere: false,
           sheetOpen: false,
           restTimer: null,
           lastSyncedAt: null,
@@ -811,6 +887,8 @@ export const useActiveWorkoutStore = create<ActiveWorkoutState>()(
       name: "anvil-active-workout-v2",
       partialize: (state) => ({
         workout: state.workout,
+        onlyHere: state.onlyHere,
+        unsent: state.unsent,
         restTimer: state.restTimer,
         heartRateSamples: state.heartRateSamples,
         activeCaloriesKcal: state.activeCaloriesKcal,

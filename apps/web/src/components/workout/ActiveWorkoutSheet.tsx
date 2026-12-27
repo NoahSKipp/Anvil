@@ -1203,7 +1203,9 @@ export function ActiveWorkoutSheet({
       queryClient.invalidateQueries({ queryKey: ["nutrition"] });
       queryClient.invalidateQueries({ queryKey: ["social-feed"] });
       toast(
-        result.post_visibility === "private"
+        result.waiting
+          ? "Workout saved on this device. It is sent when you're back online."
+          : result.post_visibility === "private"
           ? "Workout saved privately"
           : "Workout saved & posted to feed!",
         "success"

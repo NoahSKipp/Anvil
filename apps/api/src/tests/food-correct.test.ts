@@ -61,4 +61,12 @@ describe("food correction", () => {
     expect(again.json().food.id).toBe(res.json().food.id);
     expect(again.json().food.serving_size).toBe(40);
   });
+
+  it("lists foods before anything is typed, own ones first", async () => {
+    const a = await reg("empty");
+    const own = await app.inject({ method: "POST", url: "/api/v1/foods", headers: a, payload: { name: "My very own and rather long porridge" } });
+    const res = await app.inject({ method: "GET", url: "/api/v1/foods/search?q=&source=all&remote=false", headers: a });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().foods[0].id).toBe(own.json().food.id);
+  });
 });

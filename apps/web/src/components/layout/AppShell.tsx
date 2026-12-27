@@ -98,6 +98,7 @@ export function AppShell({
   unreadNotifications,
   onOpenUpdateSettings,
   headerAction,
+  notice,
   children,
 }: {
   activeTab: NavTab;
@@ -107,6 +108,8 @@ export function AppShell({
   unreadNotifications: number;
   onOpenUpdateSettings?: () => void;
   headerAction?: React.ReactNode;
+  /** Floats below the header, above the page */
+  notice?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const user = useAuthStore((s) => s.user);
@@ -294,6 +297,8 @@ export function AppShell({
           </div>
         </button>
       </aside>
+
+      {notice}
 
       {/* Pull-to-refresh indicator */}
       {(pull > 0 || refreshing) && (

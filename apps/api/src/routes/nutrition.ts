@@ -178,7 +178,10 @@ async function resolveBaseGoal(db: Database, userId: string, date: string) {
   };
 }
 
-/** Goal for a date, optionally topped up with Health Connect active calories (opt-in). */
+/**
+ * Goal for a date, topped up with the active calories from health sync if the user wants that.
+ * `active_calories_kcal` always tells what was burned; `burned_calories_kcal` only what was added to the goal.
+ */
 async function resolveGoalForDate(db: Database, userId: string, date: string) {
   const base = await resolveBaseGoal(db, userId, date);
   const [u] = await db
@@ -186,16 +189,17 @@ async function resolveGoalForDate(db: Database, userId: string, date: string) {
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
-  if (!u?.add) return { ...base, burned_calories_kcal: 0 };
   const [hc] = await db
     .select({ active: healthConnectDaily.activeCaloriesKcal })
     .from(healthConnectDaily)
     .where(and(eq(healthConnectDaily.userId, userId), eq(healthConnectDaily.recordedDate, date)))
     .limit(1);
   const burned = Math.max(0, Math.round(hc?.active ?? 0));
+  if (!u?.add) return { ...base, burned_calories_kcal: 0, active_calories_kcal: burned };
   return {
     ...base,
     burned_calories_kcal: burned,
+    active_calories_kcal: burned,
     target: { ...base.target, calories_kcal: base.target.calories_kcal + burned },
   };
 }
@@ -542,6 +546,7 @@ export const nutritionRoutes: FastifyPluginAsync = async (fastify) => {
         .insert(nutritionLogs)
         .values(
           items.map((item) => ({
+            id: item.id,
             userId: request.auth.userId,
             loggedDate: item.logged_date,
             loggedAt: item.logged_at ? new Date(item.logged_at) : new Date(),
@@ -565,11 +570,27 @@ export const nutritionRoutes: FastifyPluginAsync = async (fastify) => {
             aiMetadata: item.ai_metadata ?? null,
           }))
         )
+        .onConflictDoNothing({ target: nutritionLogs.id })
         .returning();
 
+      let saved = inserted;
+      if (inserted.length < items.length) {
+        // Sent before, and only the answer got lost
+        const ids = items.flatMap((i) => (i.id ? [i.id] : []));
+        const known = await db
+          .select()
+          .from(nutritionLogs)
+          .where(and(inArray(nutritionLogs.id, ids), eq(nutritionLogs.userId, request.auth.userId)));
+        const fresh = new Set(inserted.map((r) => r.id));
+        saved = [...inserted, ...known.filter((r) => !fresh.has(r.id))];
+        if (new Set(ids).size > known.length) {
+          return reply.code(409).send({ error: "id_taken", message: "This entry could not be saved." });
+        }
+      }
+
       return reply.code(201).send({
-        entries: inserted.map(serializeLog),
-        entry: serializeLog(inserted[0]),
+        entries: saved.map(serializeLog),
+        entry: serializeLog(saved[0]),
       });
     }
   );
@@ -868,14 +889,25 @@ export const nutritionRoutes: FastifyPluginAsync = async (fastify) => {
     },
     async (request, reply) => {
       const db = getDb();
-      const [created] = await db
+      const inserted = await db
         .insert(waterLogs)
         .values({
+          id: request.body.id,
           userId: request.auth.userId,
           loggedDate: request.body.logged_date,
           amountMl: request.body.amount_ml,
+          loggedAt: request.body.logged_at ? new Date(request.body.logged_at) : undefined,
         })
+        .onConflictDoNothing({ target: waterLogs.id })
         .returning();
+      const [created] = inserted.length
+        ? inserted
+        : await db
+            .select()
+            .from(waterLogs)
+            .where(and(eq(waterLogs.id, request.body.id!), eq(waterLogs.userId, request.auth.userId)))
+            .limit(1);
+      if (!created) return reply.code(409).send({ error: "id_taken", message: "This entry could not be saved." });
       return reply.code(201).send({
         log: {
           id: created.id,

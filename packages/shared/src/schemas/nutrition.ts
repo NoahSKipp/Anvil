@@ -9,6 +9,10 @@ import {
 
 export const IsoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD date");
 
+/** Chosen by the app, so an entry that is sent twice after a lost connection is saved only once. */
+export const ClientIdSchema = z.uuid();
+export const ClientTimeSchema = z.iso.datetime({ offset: true });
+
 export const NutritionGoalItemSchema = z.object({
   day_type: DayTypeSchema,
   calories_kcal: z.number().min(0).max(20000),
@@ -102,6 +106,7 @@ export const CreateRecipeSchema = z.object({
 export const UpdateRecipeSchema = CreateRecipeSchema.partial();
 
 export const NutritionLogEntryInputSchema = z.object({
+  id: ClientIdSchema.optional(),
   logged_date: IsoDateSchema,
   logged_at: z.string().optional(),
   meal_slot: MealSlotSchema,
@@ -147,6 +152,8 @@ export const UpdateNutritionLogSchema = z.object({
 });
 
 export const LogWaterSchema = z.object({
+  id: ClientIdSchema.optional(),
+  logged_at: ClientTimeSchema.optional(),
   logged_date: IsoDateSchema,
   amount_ml: z.number().int().min(1).max(10000),
 });
@@ -181,6 +188,7 @@ export const AiParsedItemSchema = z.object({
 });
 
 export const CreateBodyMetricSchema = z.object({
+  id: ClientIdSchema.optional(),
   recorded_date: IsoDateSchema,
   recorded_at: z.string().optional(),
   weight_kg: z.number().positive().max(500).nullable().optional(),

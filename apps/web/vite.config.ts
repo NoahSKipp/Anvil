@@ -51,6 +51,8 @@ export default defineConfig({
               ],
             },
             workbox: {
+              // Fonts too, so the app looks the same when it opens offline
+              globPatterns: ["**/*.{js,css,html,woff2}"],
               navigateFallbackDenylist: [/^\/api\//, /^\/health/],
               runtimeCaching: [
                 {

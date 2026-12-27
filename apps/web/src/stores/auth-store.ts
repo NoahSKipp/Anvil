@@ -1,10 +1,11 @@
 import { create } from "zustand";
-import { ApiError, SESSION_ENDED, apiGet, apiPatch, apiPost, getStoredToken, setStoredToken } from "../lib/api";
+import { ApiError, SESSION_ENDED, apiGet, apiPatch, apiPost, getStoredToken, sendTracked, setStoredToken } from "../lib/api";
 import { takeStartedLogin } from "../lib/external-auth";
 import { isNativeApp } from "../lib/platform";
 import { AppUpdater } from "../lib/updater";
 import { clearAndroidWidgets, syncAndroidWidgets } from "../lib/widgets";
 import { stopPhoneNotifications } from "../lib/social-notifications";
+import { isOffline } from "../lib/offline/connection";
 import type { User } from "../lib/types";
 
 declare global {
@@ -45,6 +46,8 @@ interface AuthState {
   clearExternalError: () => void;
   setExternalError: (msg: string | null) => void;
   hydrate: () => Promise<void>;
+  /** Reads the account again, after it came from the device while offline. */
+  refreshUser: () => Promise<void>;
   handleAuthCallbackUrl: (rawUrl: string | null | undefined) => Promise<boolean>;
   completeExternalLogin: (cb: AuthCallback) => Promise<void>;
   /** Takes over the new session after a password change or "sign out everywhere". */
@@ -272,6 +275,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ user: null, token: null, initialized: true });
   },
 
+  refreshUser: async () => {
+    if (!get().user) return;
+    try {
+      const { user } = await apiGet<{ user: User }>("/api/v1/auth/me");
+      if (get().user?.id === user.id && JSON.stringify(user) !== JSON.stringify(get().user)) set({ user });
+    } catch {
+      // the next reconnect tries again
+    }
+  },
+
   login: async (email, password) => {
     set({ loading: true, externalError: null });
     try {
@@ -309,6 +322,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   logout: async () => {
+    // What can't be sent now stays on the device until this account signs in again
+    if (!isOffline()) await sendTracked().catch(() => {});
     try {
       await apiPost("/api/v1/auth/logout");
     } catch {

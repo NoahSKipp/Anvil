@@ -398,14 +398,16 @@ export async function searchLocalFoods(
   const first = q ? searchVariants(q.split(/\s+/)[0]) : [];
   const startsWith = first.length
     ? sql`(${sql.join(first.map((v) => sql`${foods.name} ILIKE ${v + "%"}`), sql` OR `)})`
-    : sql`false`;
+    : null;
   return db
     .select()
     .from(foods)
     .where(and(...conditions))
     .orderBy(
       desc(sql`(${foods.isFavorite} OR EXISTS (SELECT 1 FROM food_favorites ff WHERE ff.food_id = "foods"."id" AND ff.user_id = ${userId}))`),
-      desc(startsWith), sql`length(${foods.name})`, desc(foods.updatedAt))
+      // Without a search: own foods first. Postgres refuses a constant here, so nothing stands in for it.
+      ...(startsWith ? [desc(startsWith), sql`length(${foods.name})`] : [sql`${foods.userId} IS NULL`]),
+      desc(foods.updatedAt))
     .limit(60);
 }
 

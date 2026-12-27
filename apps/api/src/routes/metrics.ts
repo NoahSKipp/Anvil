@@ -80,6 +80,7 @@ export const metricsRoutes: FastifyPluginAsync = async (fastify) => {
       const [created] = await db
         .insert(bodyMetrics)
         .values({
+          id: b.id,
           userId: request.auth.userId,
           recordedDate: b.recorded_date,
           recordedAt: b.recorded_at ? new Date(b.recorded_at) : new Date(),
@@ -97,9 +98,17 @@ export const metricsRoutes: FastifyPluginAsync = async (fastify) => {
           neckCm: b.neck_cm ?? null,
           notes: b.notes ?? null,
         })
+        .onConflictDoNothing({ target: bodyMetrics.id })
         .returning();
+      if (created) return reply.code(201).send({ metric: serializeMetric(created) });
 
-      return reply.code(201).send({ metric: serializeMetric(created) });
+      const [saved] = await db
+        .select()
+        .from(bodyMetrics)
+        .where(and(eq(bodyMetrics.id, b.id!), eq(bodyMetrics.userId, request.auth.userId)))
+        .limit(1);
+      if (!saved) return reply.code(409).send({ error: "id_taken", message: "This entry could not be saved." });
+      return reply.send({ metric: serializeMetric(saved) });
     }
   );
 

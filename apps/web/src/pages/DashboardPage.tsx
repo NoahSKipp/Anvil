@@ -455,7 +455,7 @@ export function DashboardPage({
               </button>
             )}
             {day ? (
-              <MacroRings totals={day.totals} target={day.target} burnedKcal={day.burned_calories_kcal} />
+              <MacroRings totals={day.totals} target={day.target} burnedKcal={day.active_calories_kcal ?? day.burned_calories_kcal} burnedCounts={Boolean(day.burned_calories_kcal)} />
             ) : (
               <div className="flex h-36 items-center gap-4" aria-label="Loading today's targets">
                 <Skeleton className="h-28 w-28 shrink-0 rounded-full" />
