@@ -32,7 +32,7 @@ import {
 import { getConfig } from "../config.js";
 import { hit, limit } from "../services/rate-limit.js";
 import { daySpan, userToday, workoutDay } from "../services/local-day.js";
-import { activeCalories } from "../services/burned.js";
+import { activeCalories, goalChange } from "../services/burned.js";
 import { getBlockedPeerIds } from "../services/moderation.js";
 import { languageName, parseMealWithAi, resolveUserAiConfig } from "../services/ai-meal-parser.js";
 
@@ -191,13 +191,13 @@ async function burnedInWorkouts(db: Database, userId: string, date: string): Pro
 }
 
 /**
- * Goal for a date, topped up with the active calories from health sync if the user wants that.
- * `active_calories_kcal` always tells what was burned; `burned_calories_kcal` only what was added to the goal.
+ * Goal for a date, moved by how far the day's burn is from what the goal counts on, if the user wants that.
+ * `active_calories_kcal` always tells what was burned; `burned_calories_kcal` only how far the goal moved.
  */
 async function resolveGoalForDate(db: Database, userId: string, date: string) {
   const base = await resolveBaseGoal(db, userId, date);
   const [u] = await db
-    .select({ add: users.addBurnedCalories })
+    .select({ adjust: users.addBurnedCalories, lower: users.lowerGoalOnQuietDays, profile: users.nutritionProfile, zone: users.timezone })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
@@ -216,12 +216,19 @@ async function resolveGoalForDate(db: Database, userId: string, date: string) {
     workout_burned_kcal: burned > 0 ? 0 : await burnedInWorkouts(db, userId, date),
     health_synced: Boolean(hc),
   };
-  if (!u?.add) return { ...base, ...activity, burned_calories_kcal: 0 };
+  if (!u?.adjust) return { ...base, ...activity, burned_calories_kcal: 0, goal_follows_burn: "off" as const };
+  if (!u.profile) return { ...base, ...activity, burned_calories_kcal: 0, goal_follows_burn: "needs_profile" as const };
+  const dayType = base.target_mode === "same" ? "default" : base.day_type;
+  const change = hc ? await goalChange(userId, hc, dayType, burned, u.profile, u.zone, u.lower) : 0;
+  // Never below what the calculator itself would allow
+  const floor = Math.min(base.target.calories_kcal, u.profile.sex === "male" ? 1500 : 1200);
+  const moved = Math.max(change, floor - base.target.calories_kcal);
   return {
     ...base,
     ...activity,
-    burned_calories_kcal: burned,
-    target: { ...base.target, calories_kcal: base.target.calories_kcal + burned },
+    burned_calories_kcal: moved,
+    goal_follows_burn: "on" as const,
+    target: { ...base.target, calories_kcal: base.target.calories_kcal + moved },
   };
 }
 

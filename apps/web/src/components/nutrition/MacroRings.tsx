@@ -117,7 +117,7 @@ export function MacroRings({
       <span className="shrink-0 text-ink">
         <span className="font-stat text-lg font-bold leading-none">{burnedLine.kcal.toLocaleString()}</span> {burnedLine.label}
       </span>
-      <span className="ml-auto text-right text-xs text-ink-muted">{burnedLine.note}</span>
+      <span className="ml-auto whitespace-pre-line text-right text-xs text-ink-muted tabular-nums">{burnedLine.note}</span>
     </div>
   );
 

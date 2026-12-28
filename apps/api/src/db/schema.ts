@@ -151,6 +151,7 @@ export const users = pgTable(
     appMode: text("app_mode").notNull().default("full").$type<"full" | "workout" | "nutrition">(),
     onboardingDone: boolean("onboarding_done").notNull().default(false),
     addBurnedCalories: boolean("add_burned_calories").notNull().default(false),
+    lowerGoalOnQuietDays: boolean("lower_goal_on_quiet_days").notNull().default(false),
     foodRegion: text("food_region").notNull().default("world"),
     sex: text("sex"),
     profileBadges: jsonb("profile_badges").$type<string[]>().notNull().default([]),

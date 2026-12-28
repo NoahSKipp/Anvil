@@ -1098,9 +1098,10 @@ export function SettingsPage({
 
             <div className="flex items-center justify-between gap-4 rounded-xl bg-well border border-ink/[0.06] p-4">
               <div className="min-w-0">
-                <div className="text-sm font-semibold text-ink">Add burned calories to my goal</div>
+                <div className="text-sm font-semibold text-ink">Adjust my goal to what I burn</div>
                 <p className="text-xs text-ink-muted mt-0.5">
-                  Adds today's active calories from {HEALTH_APP} to your calorie target. Off by default.
+                  Your goal already counts on your usual activity. When {HEALTH_APP} shows you burned more than that, the
+                  extra is added. Watches only estimate, so take it as a guide.
                 </p>
               </div>
               <Toggle
@@ -1108,13 +1109,46 @@ export function SettingsPage({
                 onChange={async (checked) => {
                   await patchPreference(
                     { add_burned_calories: checked },
-                    checked ? "Burned calories now count toward your goal" : "Burned calories no longer count"
+                    checked ? "Your goal now follows what you burn" : "Your goal stays the same every day"
                   );
                   queryClient.invalidateQueries({ queryKey: ["nutrition"] });
                 }}
-                ariaLabel="Add burned calories to goal"
+                ariaLabel="Adjust my goal to what I burn"
               />
             </div>
+
+            {user?.add_burned_calories && !user.nutrition_profile && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-warning/10 border border-warning/30 p-4">
+                <p className="min-w-0 flex-1 text-xs text-ink-soft">
+                  Anvil needs your height, age, weight and activity level to know what your goal already counts on.
+                </p>
+                <Button size="sm" onClick={() => setTargetCalcOpen(true)}>
+                  Add details
+                </Button>
+              </div>
+            )}
+
+            {user?.add_burned_calories && user.nutrition_profile && (
+              <div className="flex items-center justify-between gap-4 rounded-xl bg-well border border-ink/[0.06] p-4">
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold text-ink">Lower it on quiet days</div>
+                  <p className="text-xs text-ink-muted mt-0.5">
+                    Also takes calories off when you burn less than usual. The goal can go up again as you move.
+                  </p>
+                </div>
+                <Toggle
+                  checked={Boolean(user.lower_goal_on_quiet_days)}
+                  onChange={async (checked) => {
+                    await patchPreference(
+                      { lower_goal_on_quiet_days: checked },
+                      checked ? "Quiet days now lower your goal" : "Your goal no longer goes down"
+                    );
+                    queryClient.invalidateQueries({ queryKey: ["nutrition"] });
+                  }}
+                  ariaLabel="Lower my goal on quiet days"
+                />
+              </div>
+            )}
 
             <div className={cn("grid gap-3", targetMode === "same" ? "grid-cols-1" : "md:grid-cols-3")}>
               {goalsDraft

@@ -149,7 +149,7 @@ describe("app mode and onboarding", () => {
 });
 
 describe("burned calories opt-in", () => {
-  it("only adds Health Connect active calories to the goal when enabled", async () => {
+  it("leaves the goal alone without the calculator details", async () => {
     const date = "2026-01-15";
     await getDb()
       .insert(healthConnectDaily)
@@ -175,9 +175,8 @@ describe("burned calories opt-in", () => {
       payload: { add_burned_calories: true },
     });
     const on = await get();
-    expect(on.burned_calories_kcal).toBe(450);
-    expect(on.active_calories_kcal).toBe(450);
-    expect(on.target.calories_kcal).toBe(off.target.calories_kcal + 450);
+    expect(on).toMatchObject({ burned_calories_kcal: 0, active_calories_kcal: 450, goal_follows_burn: "needs_profile" });
+    expect(on.target.calories_kcal).toBe(off.target.calories_kcal);
   });
 
   it("estimates from the total, or falls back to workouts", async () => {
@@ -194,14 +193,16 @@ describe("burned calories opt-in", () => {
     // With height, age and weight known, what the body burns at rest comes off the total
     const profile = { sex: "male" as const, age: 30, height_cm: 180, weight_kg: 80, activity_level: "light" as const, goal: "maintenance" as const, rate: "mild" as const, protein_g_per_kg: 2, fat_pct: 25, training_day_kcal_delta: 0 };
     const setProfile = (nutritionProfile: typeof profile | null) => getDb().update(users).set({ nutritionProfile }).where(eq(users.id, ids[1]));
-    await setProfile(profile); // 1780 kcal a day
+    await setProfile(profile); // 1780 kcal a day at rest, 2448 with light activity
     const goal = (await get(date)).target.calories_kcal;
-    expect(await get(date)).toMatchObject({ active_calories_kcal: 320, active_estimated: true, burned_calories_kcal: 320 });
+    expect(await get(date)).toMatchObject({ active_calories_kcal: 320, active_estimated: true, burned_calories_kcal: 0, goal_follows_burn: "on" });
     // Synced at noon: only half a day at rest
     await getDb().update(healthConnectDaily).set({ syncedAt: at }).where(eq(healthConnectDaily.recordedDate, date));
     const noon = await get(date);
     expect(noon.active_calories_kcal).toBe(1210);
-    expect(noon.target.calories_kcal).toBe(goal + 1210 - 320);
+    // 2100 by noon and 890 more at rest is 540 above the 2448
+    expect(noon.burned_calories_kcal).toBe(540);
+    expect(noon.target.calories_kcal).toBe(goal + 540);
 
     // Synced only days later, with a few active calories from one workout: the total still counts
     const sync = (day: object) => app.inject({ method: "POST", url: "/api/v1/health-connect/sync", headers: h(1), payload: { days: [{ date, ...day }] } });
@@ -213,6 +214,15 @@ describe("burned calories opt-in", () => {
     // Active calories that fit the total are taken as they are
     await sync({ total_calories_kcal: 2700, active_calories_kcal: 800 });
     expect(await get(date)).toMatchObject({ active_calories_kcal: 800, active_estimated: false });
+
+    // Quiet day: the goal only goes down when asked to, and not below 1500
+    await sync({ total_calories_kcal: 2100, active_calories_kcal: 320 });
+    expect((await get(date)).target.calories_kcal).toBe(goal);
+    const me = await app.inject({ method: "PATCH", url: "/api/v1/auth/me", headers: h(1), payload: { lower_goal_on_quiet_days: true } });
+    expect(me.json().user.lower_goal_on_quiet_days).toBe(true);
+    const quiet = await get(date);
+    expect(quiet.burned_calories_kcal).toBe(-350);
+    expect(quiet.target.calories_kcal).toBe(goal - 350);
     await setProfile(null);
 
     expect(await get("2026-01-17")).toMatchObject({ workout_burned_kcal: 0, total_burned_kcal: 0, health_synced: false });

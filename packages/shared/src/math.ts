@@ -270,6 +270,36 @@ export function restingKcalPerDay(p: Pick<NutritionCalculatorInput, "sex" | "age
   return Math.round(10 * p.weight_kg + 6.25 * p.height_cm - 5 * p.age + (p.sex === "male" ? 5 : -161));
 }
 
+/** What the calorie goal already counts on being burned in a day of this kind, activity included. */
+export function expectedKcalPerDay(
+  p: Pick<NutritionCalculatorInput, "sex" | "age" | "height_cm" | "weight_kg" | "activity_level" | "training_day_kcal_delta">,
+  dayType: "training" | "rest" | "default"
+): number {
+  const extra = Math.max(0, Math.min(800, p.training_day_kcal_delta ?? 200));
+  const usual = restingKcalPerDay(p) * (ACTIVITY_MULTIPLIERS[p.activity_level] ?? 1.55);
+  return Math.round(usual + (dayType === "training" ? extra : dayType === "rest" ? -extra / 2 : 0));
+}
+
+/** Nobody is expected to move much outside these hours. */
+const MOVING_FROM = 7;
+const MOVING_UNTIL = 22;
+
+/**
+ * How far the goal moves for what a watch measured. It rises once the day is sure to pass what was
+ * expected, even if the rest of it is spent at rest, so it never takes calories back later. With `lower`
+ * it also drops while the day is behind the usual pace.
+ */
+export function goalAdjustment(o: { burned: number; resting: number; expected: number; hours: number; lower: boolean }): number {
+  const passed = Math.min(1, Math.max(0, o.hours / 24));
+  const round = (n: number) => Math.round(n / 10) * 10 || 0;
+  const above = o.burned + o.resting * (1 - passed) - o.expected;
+  if (above > 0) return round(above);
+  // Barely more than at rest: more likely a watch that was not worn than a day in bed
+  if (!o.lower || o.burned <= o.resting * passed * 1.05) return 0;
+  const moving = Math.min(1, Math.max(0, (o.hours - MOVING_FROM) / (MOVING_UNTIL - MOVING_FROM)));
+  return round(Math.min(0, o.burned - o.resting * passed - Math.max(0, o.expected - o.resting) * moving));
+}
+
 /**
  * Calculates BMR (Mifflin-St Jeor), TDEE, and daily macro targets for
  * Fat Loss, Maintenance, or Muscle Gain in both unified and split modes.

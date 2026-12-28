@@ -77,6 +77,7 @@ function serializeUser(u: typeof users.$inferSelect) {
     app_mode: u.appMode,
     onboarding_done: u.onboardingDone,
     add_burned_calories: u.addBurnedCalories,
+    lower_goal_on_quiet_days: u.lowerGoalOnQuietDays,
     food_region: u.foodRegion,
     sex: u.sex ?? null,
     profile_badges: u.profileBadges ?? [],
@@ -1004,6 +1005,7 @@ export const authRoutes: FastifyPluginAsync = async (fastify) => {
       if (body.app_mode !== undefined) updates.appMode = body.app_mode;
       if (body.onboarding_done !== undefined) updates.onboardingDone = body.onboarding_done;
       if (body.add_burned_calories !== undefined) updates.addBurnedCalories = body.add_burned_calories;
+      if (body.lower_goal_on_quiet_days !== undefined) updates.lowerGoalOnQuietDays = body.lower_goal_on_quiet_days;
       if (body.food_region !== undefined) updates.foodRegion = body.food_region;
       if (body.sex !== undefined) updates.sex = body.sex;
       if (body.profile_badges !== undefined) updates.profileBadges = [...new Set(body.profile_badges)];

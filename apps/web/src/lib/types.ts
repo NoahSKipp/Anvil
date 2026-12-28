@@ -61,6 +61,7 @@ export interface User {
   app_mode?: "full" | "workout" | "nutrition";
   onboarding_done?: boolean;
   add_burned_calories?: boolean;
+  lower_goal_on_quiet_days?: boolean;
   food_region?: string;
   sex?: "male" | "female" | null;
   profile_badges?: string[];
@@ -317,8 +318,10 @@ export interface DayNutrition {
   target_mode?: "same" | "split";
   day_type: "training" | "rest";
   day_type_source: "override" | "auto_workout" | "default";
-  /** Burned calories that were added to the goal, 0 when the user doesn't want that */
+  /** How far the goal moved for what was burned, also below 0; 0 when the user doesn't want that */
   burned_calories_kcal?: number;
+  /** A server before 0.61 leaves this out and adds all active calories */
+  goal_follows_burn?: "off" | "on" | "needs_profile";
   /** Burned calories from health sync, always. A server before 0.57 leaves it out. */
   active_calories_kcal?: number;
   /** The watch only sent the total: worked out by taking off what the body burns at rest */
