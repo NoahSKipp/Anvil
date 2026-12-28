@@ -202,6 +202,17 @@ describe("burned calories opt-in", () => {
     const noon = await get(date);
     expect(noon.active_calories_kcal).toBe(1210);
     expect(noon.target.calories_kcal).toBe(goal + 1210 - 320);
+
+    // Synced only days later, with a few active calories from one workout: the total still counts
+    const sync = (day: object) => app.inject({ method: "POST", url: "/api/v1/health-connect/sync", headers: h(1), payload: { days: [{ date, ...day }] } });
+    await sync({ total_calories_kcal: 2700, active_calories_kcal: 60 });
+    expect(await get(date)).toMatchObject({ active_calories_kcal: 920, active_estimated: true });
+    // A phone without data for that day wipes nothing
+    await sync({ steps: 0 });
+    expect(await get(date)).toMatchObject({ active_calories_kcal: 920, total_burned_kcal: 2700 });
+    // Active calories that fit the total are taken as they are
+    await sync({ total_calories_kcal: 2700, active_calories_kcal: 800 });
+    expect(await get(date)).toMatchObject({ active_calories_kcal: 800, active_estimated: false });
     await setProfile(null);
 
     expect(await get("2026-01-17")).toMatchObject({ workout_burned_kcal: 0, total_burned_kcal: 0, health_synced: false });

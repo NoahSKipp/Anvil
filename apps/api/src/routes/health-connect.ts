@@ -88,17 +88,19 @@ export const healthConnectRoutes: FastifyPluginAsync = async (fastify) => {
           })
           .onConflictDoUpdate({
             target: [healthConnectDaily.userId, healthConnectDaily.recordedDate],
+            // A phone that knows nothing about a day must not wipe what is there
             set: {
-              steps: d.steps,
-              activeCaloriesKcal: d.active_calories_kcal,
-              totalCaloriesKcal: d.total_calories_kcal,
-              sleepMinutes: d.sleep_minutes,
-              restingHeartRateBpm: d.resting_heart_rate_bpm ?? null,
-              avgHeartRateBpm: d.avg_heart_rate_bpm ?? null,
-              maxHeartRateBpm: d.max_heart_rate_bpm ?? null,
-              distanceMeters: d.distance_meters,
+              ...(d.steps > 0 && { steps: d.steps }),
+              ...(d.active_calories_kcal > 0 && { activeCaloriesKcal: d.active_calories_kcal }),
+              // The time belongs to the total: it tells how much of the day that covers
+              ...(d.total_calories_kcal > 0 && { totalCaloriesKcal: d.total_calories_kcal, syncedAt: now }),
+              ...(d.total_calories_kcal === 0 && { syncedAt: sql`CASE WHEN ${healthConnectDaily.totalCaloriesKcal} > 0 THEN ${healthConnectDaily.syncedAt} ELSE now() END` }),
+              ...(d.sleep_minutes > 0 && { sleepMinutes: d.sleep_minutes }),
+              ...(d.resting_heart_rate_bpm && { restingHeartRateBpm: d.resting_heart_rate_bpm }),
+              ...(d.avg_heart_rate_bpm && { avgHeartRateBpm: d.avg_heart_rate_bpm }),
+              ...(d.max_heart_rate_bpm && { maxHeartRateBpm: d.max_heart_rate_bpm }),
+              ...(d.distance_meters > 0 && { distanceMeters: d.distance_meters }),
               source: d.source ?? "health_connect",
-              syncedAt: now,
             },
           });
         syncedDays++;
