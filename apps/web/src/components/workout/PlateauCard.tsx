@@ -2,16 +2,20 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, ExternalLink } from "lucide-react";
 import { apiGet } from "../../lib/api";
 import { plateauAdvice, plateauText, type Advice, type Plateau } from "../../lib/plateau";
+import { useWorkoutPrefs } from "../../lib/workout-prefs";
 import { Card } from "../ui/primitives";
 
-/** Every lift that stands still. One request serves the whole app. */
+/** Every lift that stands still; none when the hints are off. One request serves the whole app. */
 export function usePlateaus(): Plateau[] | undefined {
-  return useQuery({
+  const { prefs } = useWorkoutPrefs();
+  const { data } = useQuery({
     queryKey: ["analytics", "plateaus"],
     queryFn: () => apiGet<{ plateaus: Plateau[] }>("/api/v1/analytics/plateaus"),
     staleTime: 30 * 60_000,
     retry: false, // A server from before 0.59.0 does not have it
-  }).data?.plateaus;
+    enabled: prefs.showPlateaus,
+  });
+  return prefs.showPlateaus ? data?.plateaus : undefined;
 }
 
 function AdviceItem({ advice }: { advice: Advice }) {

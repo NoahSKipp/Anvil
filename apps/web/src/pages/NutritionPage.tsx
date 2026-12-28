@@ -32,6 +32,7 @@ import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from "../lib/api";
 import { burnedOn } from "../lib/burned";
 import { maybeAutoWriteHydration, maybeAutoWriteWeight } from "../lib/health-connect";
 import type { BodyMetric, DayNutrition, FoodItem, NutritionLogEntry } from "../lib/types";
+import { setViewedDay, useViewedDay } from "../lib/viewed-day";
 import { useToday } from "../lib/local-day";
 import { useAuthStore } from "../stores/auth-store";
 import {
@@ -118,14 +119,8 @@ export function NutritionPage({
   const { toast } = useToast();
 
   const today = useToday();
-  const [date, setDate] = useState(today);
-  // Left open over midnight or a flight: move on, unless another day was picked
-  const lastToday = useRef(today);
-  useEffect(() => {
-    const before = lastToday.current;
-    lastToday.current = today;
-    setDate((d) => (d === before ? today : d));
-  }, [today]);
+  const date = useViewedDay((s) => s.day) ?? today;
+  const setDate = setViewedDay;
   const [searchModal, setSearchModal] = useState<{ open: boolean; slot: MealSlot }>({
     open: false,
     slot: "breakfast",
@@ -204,7 +199,7 @@ export function NutritionPage({
     mutationFn: (amountMl: number) =>
       apiPost<{ log?: { id?: string } }>("/api/v1/nutrition/water", { logged_date: date, amount_ml: amountMl }),
     onSuccess: (res, amountMl) => {
-      void maybeAutoWriteHydration(amountMl, res?.log?.id);
+      void maybeAutoWriteHydration(date, amountMl, res?.log?.id);
       queryClient.invalidateQueries({ queryKey: ["nutrition"] });
       toast("Water logged", "success");
     },
@@ -913,6 +908,7 @@ export function NutritionPage({
         onOpenChange={(open) => setSearchModal((p) => ({ ...p, open }))}
         mealSlot={searchModal.slot}
         loggedDate={date}
+        onDateChange={setDate}
         onLogged={() => queryClient.invalidateQueries({ queryKey: ["nutrition"] })}
         onOpenFoodDetail={(food) =>
           setDetailFood({ id: food.id, initial: food, slot: searchModal.slot })
@@ -932,6 +928,7 @@ export function NutritionPage({
         onOpenChange={(open) => setBarcodeModal((p) => ({ ...p, open }))}
         mealSlot={barcodeModal.slot}
         loggedDate={date}
+        onDateChange={setDate}
         onOpenFoodDetail={(food) =>
           setDetailFood({ id: food.id, initial: food, slot: barcodeModal.slot })
         }
@@ -944,6 +941,7 @@ export function NutritionPage({
         onOpenChange={(open) => setAiModal((p) => ({ ...p, open }))}
         mealSlot={aiModal.slot}
         loggedDate={date}
+        onDateChange={setDate}
         onOpenSettings={onOpenSettings}
       />
 
@@ -952,6 +950,7 @@ export function NutritionPage({
         initialFood={detailFood?.initial ?? null}
         mealSlot={detailFood?.slot ?? "lunch"}
         loggedDate={date}
+        onDateChange={setDate}
         onClose={() => setDetailFood(null)}
         onLogged={() => {
           setSearchModal((p) => ({ ...p, open: false }));

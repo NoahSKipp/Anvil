@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, Pencil, Plus, Star, Utensils } from "lucide-react";
 import { todayIsoDate, type MealSlot } from "@anvil/shared";
+import { dayNote } from "../../lib/viewed-day";
+import { DayPicker } from "./DayPicker";
 import { apiGet, apiPost, apiPut } from "../../lib/api";
 import { maybeAutoWriteNutrition } from "../../lib/health-connect";
 import type { FoodItem } from "../../lib/types";
@@ -21,7 +23,8 @@ export function FoodDetailModal({
   onClose,
   onLogged,
   mealSlot = "lunch",
-  loggedDate,
+  loggedDate = todayIsoDate(),
+  onDateChange,
   mode = "log",
   onPickFood,
 }: {
@@ -32,6 +35,8 @@ export function FoodDetailModal({
   onLogged?: () => void;
   mealSlot?: MealSlot;
   loggedDate?: string;
+  /** Shows a choice of the day */
+  onDateChange?: (date: string) => void;
   mode?: "log" | "pick";
   onPickFood?: (food: FoodItem, servings: number) => void;
 }) {
@@ -167,7 +172,7 @@ export function FoodDetailModal({
     setLogging(true);
     try {
       await apiPost("/api/v1/nutrition/logs", {
-        logged_date: loggedDate ?? todayIsoDate(),
+        logged_date: loggedDate,
         meal_slot: slot,
         entry_type: "food",
         food_id: food.id,
@@ -185,6 +190,7 @@ export function FoodDetailModal({
         sodium_mg: sod,
       });
       void maybeAutoWriteNutrition({
+        date: loggedDate,
         name: food.name,
         mealSlot: slot,
         calories: cal,
@@ -197,7 +203,7 @@ export function FoodDetailModal({
       });
       queryClient.invalidateQueries({ queryKey: ["nutrition"] });
       queryClient.invalidateQueries({ queryKey: ["food-detail", food.id] });
-      toast(`Logged ${food.name} to ${slot}`, "success");
+      toast(`Logged ${food.name} to ${slot}${dayNote(loggedDate)}`, "success");
       onClose();
       onLogged?.();
     } catch (err) {
@@ -352,6 +358,7 @@ export function FoodDetailModal({
                 </div>
               )}
             </div>
+            {mode === "log" && onDateChange && <DayPicker value={loggedDate} onChange={onDateChange} />}
           </div>
 
           {/* Fix wrong info */}

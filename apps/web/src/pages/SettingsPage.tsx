@@ -822,6 +822,8 @@ export function SettingsPage({
             {([
               { key: "bigSet", title: "Large current set", text: "Show the set you are doing as a large card with big buttons." },
               { key: "showStreak", title: "Streak screen", text: "Show your weekly streak after each workout." },
+              { key: "showTargets", title: "Progression hints", text: "Suggest the next weight and reps while you train, and show the weight to beat." },
+              { key: "showPlateaus", title: "Plateau hints", text: "Point out lifts without progress and what could help: while you train, on the exercise page and in Statistics." },
             ] as const).map((row) => (
               <div key={row.key} className="p-5 flex items-center justify-between gap-4">
                 <div>

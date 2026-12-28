@@ -29,18 +29,21 @@ export function ProgressionChip({
   exIndex,
   unit,
   load,
+  show,
   onOpenDetail,
 }: {
   ex: WorkoutExercise;
   exIndex: number;
   unit: "kg" | "lb";
   load: LoadView;
+  /** The target; the plateau line has a switch of its own */
+  show: boolean;
   onOpenDetail: () => void;
 }) {
   const updateSet = useActiveWorkoutStore((s) => s.updateSet);
   const [open, setOpen] = useState(false);
   const plateau = usePlateaus()?.find((p) => p.exercise_id === ex.exercise_id);
-  const eligible = ex.tracking_type === "weight_reps" || ex.tracking_type === "bodyweight_reps";
+  const eligible = show && (ex.tracking_type === "weight_reps" || ex.tracking_type === "bodyweight_reps");
 
   const { data } = useQuery({
     queryKey: ["exercise-history", ex.exercise_id, "progression"],
@@ -81,7 +84,15 @@ export function ProgressionChip({
     });
   }, [data, unit, ex.primary_muscle, ex.equipment, routineRange, load.adds, load.start]);
 
-  if (!eligible || !suggestion) return null;
+  const plateauLine = plateau && (
+    <button type="button" onClick={onOpenDetail} className="-mb-1 flex min-h-9 w-full items-center text-left text-xs text-ink-soft cursor-pointer">
+      <span>
+        No progress for {plateau.weeks} weeks. <span className="font-semibold text-ink underline">See what could help</span>
+      </span>
+    </button>
+  );
+
+  if (!eligible || !suggestion) return plateauLine ? <div className="px-3 pb-1">{plateauLine}</div> : null;
 
   const apply = () => {
     ex.sets.forEach((set, i) => {
@@ -119,13 +130,7 @@ export function ProgressionChip({
             {open ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
           </button>
         </div>
-        {plateau && (
-          <button type="button" onClick={onOpenDetail} className="-mb-1 flex min-h-9 w-full items-center text-left text-xs text-ink-soft cursor-pointer">
-            <span>
-              No progress for {plateau.weeks} weeks. <span className="font-semibold text-ink underline">See what could help</span>
-            </span>
-          </button>
-        )}
+        {plateauLine}
         {open && (
           <div className="mt-2 space-y-1.5 text-xs text-ink-soft">
             {suggestion.reasons.map((r, i) => (

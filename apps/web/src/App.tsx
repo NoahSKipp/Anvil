@@ -19,6 +19,7 @@ import {
 } from "./lib/health-connect";
 import { HEALTH_APP, isNativeApp } from "./lib/platform";
 import type { DayNutrition, FoodItem } from "./lib/types";
+import { dayNote, setViewedDay, useViewedDay } from "./lib/viewed-day";
 import { AppUpdater } from "./lib/updater";
 import {
   consumePendingWidgetAction,
@@ -102,9 +103,20 @@ function AnvilApp() {
   const [barcodeOpen, setBarcodeOpen] = useState(false);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const [pickedSlot, setPickedSlot] = useState<MealSlot | null>(null);
+  /** Chosen while adding; without it food goes to the day on screen */
+  const [pickedDay, setPickedDay] = useState<string | null>(null);
+  const viewedDay = useViewedDay((s) => s.day);
+  const localToday = useToday();
+  // A new day, and every other part of the app, starts at today again
+  useEffect(() => setViewedDay(null), [localToday]);
+  useEffect(() => {
+    if (activeTab !== "dashboard" && activeTab !== "nutrition") setViewedDay(null);
+  }, [activeTab]);
   const anyFoodOpen = foodSearchOpen || aiMealOpen || barcodeOpen;
   useEffect(() => {
-    if (!anyFoodOpen) setPickedSlot(null);
+    if (anyFoodOpen) return;
+    setPickedSlot(null);
+    setPickedDay(null);
   }, [anyFoodOpen]);
   const baseSlot = useMemo(() => defaultMealSlot(), [foodSearchOpen, aiMealOpen, barcodeOpen]);
   const quickSlot = pickedSlot ?? baseSlot;
@@ -274,15 +286,15 @@ function AnvilApp() {
   }, [user, hydrateActiveWorkout]);
 
   const waterUnit = user?.water_unit ?? "ml";
-  const logQuickWater = useCallback(async (today: string, amountMl: number) => {
+  const logQuickWater = useCallback(async (date: string, amountMl: number) => {
     try {
       const res = await apiPost<{ log?: { id?: string } }>("/api/v1/nutrition/water", {
-        logged_date: today,
+        logged_date: date,
         amount_ml: amountMl,
       });
-      void maybeAutoWriteHydration(amountMl, res?.log?.id);
+      void maybeAutoWriteHydration(date, amountMl, res?.log?.id);
       qc.invalidateQueries({ queryKey: ["nutrition"] });
-      toast(`+${waterUnit === "oz" ? `${mlToOz(amountMl)} oz` : `${amountMl} ml`} water`, "success");
+      toast(`+${waterUnit === "oz" ? `${mlToOz(amountMl)} oz` : `${amountMl} ml`} water${dayNote(date)}`, "success");
     } catch (err) {
       toast(err instanceof Error ? err.message : "Failed to log water", "error");
     }
@@ -304,9 +316,11 @@ function AnvilApp() {
       } else if (action === "open_notifications") {
         setNotificationsOpen(true);
       } else if (action === "quick_food") {
+        setViewedDay(null);
         navigateTab("nutrition");
         setFoodSearchOpen(true);
       } else if (action === "add_water") {
+        setViewedDay(null);
         navigateTab("nutrition");
         await logQuickWater(todayIsoDate(), 250);
       } else if (action === "start_workout" || action.startsWith("start_routine:")) {
@@ -474,8 +488,9 @@ function AnvilApp() {
     };
   }, [user, qc]);
 
-  const handleCopyYesterdayGlobal = async (today: string) => {
-    const yesterday = addDaysIsoDate(today, -1);
+  const handleCopyYesterdayGlobal = async (day: string) => {
+    const yesterday = addDaysIsoDate(day, -1);
+    const from = day === todayIsoDate() ? "yesterday" : "the day before";
     try {
       const prev = await apiGet<{ days: DayNutrition[] }>(
         `/api/v1/nutrition/logs?from=${yesterday}&to=${yesterday}`
@@ -483,12 +498,12 @@ function AnvilApp() {
       const yDay = prev.days?.[0];
       const allEntries = yDay ? MEAL_SLOTS.flatMap((slot) => yDay.meals?.[slot] ?? []) : [];
       if (allEntries.length === 0) {
-        toast("No meals logged yesterday to copy", "info");
+        toast(`No meals logged ${from} to copy`, "info");
         return;
       }
       await apiPost("/api/v1/nutrition/logs", {
         entries: allEntries.map((e) => ({
-          logged_date: today,
+          logged_date: day,
           meal_slot: e.meal_slot,
           entry_type: e.entry_type,
           food_id: e.food_id ?? null,
@@ -509,14 +524,14 @@ function AnvilApp() {
         })),
       });
       await qc.invalidateQueries({ queryKey: ["nutrition"] });
-      toast(`Copied ${allEntries.length} item${allEntries.length === 1 ? "" : "s"} from yesterday`, "success");
+      toast(`Copied ${allEntries.length} item${allEntries.length === 1 ? "" : "s"} from ${from}${dayNote(day)}`, "success");
     } catch (err) {
       toast(err instanceof Error ? err.message : "Failed to copy yesterday's meals", "error");
     }
   };
 
   const handleQuickAction = async (action: QuickActionType) => {
-    const today = todayIsoDate();
+    const day = useViewedDay.getState().day ?? todayIsoDate();
     switch (action) {
       case "start_workout":
         if (activeWorkout) {
@@ -539,13 +554,13 @@ function AnvilApp() {
         setBarcodeOpen(true);
         break;
       case "quick_water_250":
-        await logQuickWater(today, 250);
+        await logQuickWater(day, 250);
         break;
       case "quick_water_500":
-        await logQuickWater(today, 500);
+        await logQuickWater(day, 500);
         break;
       case "copy_yesterday":
-        await handleCopyYesterdayGlobal(today);
+        await handleCopyYesterdayGlobal(day);
         break;
       case "log_weight":
         setWeightModalOpen(true);
@@ -609,6 +624,7 @@ function AnvilApp() {
   }
 
   const today = todayIsoDate();
+  const addDay = pickedDay ?? viewedDay ?? today;
   const weightUnit = user.weight_unit ?? "kg";
 
   return (
@@ -697,13 +713,15 @@ function AnvilApp() {
         onOpenChange={setQuickActionOpen}
         onAction={(a) => void handleQuickAction(a)}
         syncingHealth={syncingHealth}
+        day={viewedDay}
       />
 
       <FoodSearchModal
         open={foodSearchOpen}
         onOpenChange={setFoodSearchOpen}
         mealSlot={quickSlot}
-        loggedDate={today}
+        loggedDate={addDay}
+        onDateChange={setPickedDay}
         onLogged={() => qc.invalidateQueries({ queryKey: ["nutrition"] })}
         onOpenFoodDetail={(food) => setDetailFood(food)}
         onOpenAi={(slot) => {
@@ -722,7 +740,8 @@ function AnvilApp() {
         open={aiMealOpen}
         onOpenChange={setAiMealOpen}
         mealSlot={quickSlot}
-        loggedDate={today}
+        loggedDate={addDay}
+        onDateChange={setPickedDay}
         onOpenSettings={() => openSettingsSection("ai")}
       />
 
@@ -730,7 +749,8 @@ function AnvilApp() {
         open={barcodeOpen}
         onOpenChange={setBarcodeOpen}
         mealSlot={quickSlot}
-        loggedDate={today}
+        loggedDate={addDay}
+        onDateChange={setPickedDay}
         onOpenFoodDetail={(food) => setDetailFood(food)}
       />
 
@@ -738,7 +758,8 @@ function AnvilApp() {
         foodId={detailFood?.id ?? null}
         initialFood={detailFood}
         mealSlot={quickSlot}
-        loggedDate={today}
+        loggedDate={addDay}
+        onDateChange={setPickedDay}
         onClose={() => setDetailFood(null)}
         onLogged={() => {
           setFoodSearchOpen(false);

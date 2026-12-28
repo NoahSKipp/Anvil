@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Camera, Images, Mic, MicOff, Minus, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { MAX_MEAL_PHOTOS, type AiParsedItem, type MealSlot } from "@anvil/shared";
+import { dayNote } from "../../lib/viewed-day";
+import { DayPicker } from "./DayPicker";
 import { apiGet, apiPost } from "../../lib/api";
 import { maybeAutoWriteNutrition } from "../../lib/health-connect";
 import type { AiSettings } from "../../lib/types";
@@ -17,12 +19,14 @@ export function AiMealParserModal({
   onOpenChange,
   mealSlot,
   loggedDate,
+  onDateChange,
   onOpenSettings,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   mealSlot: MealSlot;
   loggedDate: string;
+  onDateChange: (date: string) => void;
   onOpenSettings?: () => void;
 }) {
   const queryClient = useQueryClient();
@@ -173,6 +177,7 @@ export function AiMealParserModal({
       });
       for (const it of selected) {
         void maybeAutoWriteNutrition({
+          date: loggedDate,
           name: it.name,
           mealSlot: slot,
           calories: it.calories_kcal,
@@ -185,7 +190,7 @@ export function AiMealParserModal({
         });
       }
       queryClient.invalidateQueries({ queryKey: ["nutrition"] });
-      toast(`Logged ${selected.length} AI meal item${selected.length > 1 ? "s" : ""}`, "success");
+      toast(`Logged ${selected.length} AI meal item${selected.length > 1 ? "s" : ""}${dayNote(loggedDate)}`, "success");
       setItems(null);
       setText("");
       setPhotos([]);
@@ -293,6 +298,7 @@ export function AiMealParserModal({
                 <option value="dinner">Dinner</option>
                 <option value="snacks">Snacks</option>
               </SelectNative>
+              <DayPicker value={loggedDate} onChange={onDateChange} />
             </div>
 
             {mode === "image" && (
@@ -525,7 +531,7 @@ export function AiMealParserModal({
                 </span>
               </div>
               <Button onClick={handleSaveItems} disabled={saving}>
-                {saving ? "Saving..." : `Log to ${slot}`}
+                {saving ? "Saving..." : `Log to ${slot}${dayNote(loggedDate)}`}
               </Button>
             </div>
           </div>

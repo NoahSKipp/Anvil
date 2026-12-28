@@ -63,6 +63,9 @@ import type {
   SocialPost,
   Workout,
 } from "../lib/types";
+import { setViewedDay, useViewedDay } from "../lib/viewed-day";
+import { DayBar } from "../components/dashboard/DayBar";
+import { DayWorkouts } from "../components/dashboard/DayWorkouts";
 import { useToday } from "../lib/local-day";
 import { useAuthStore } from "../stores/auth-store";
 import { useActiveWorkoutStore } from "../stores/active-workout-store";
@@ -228,6 +231,8 @@ export function DashboardPage({
   const weightUnit = user?.weight_unit ?? "kg";
   const waterUnit = user?.water_unit ?? "ml";
   const today = useToday();
+  // Moving cards around is about the whole page, not a day
+  const viewedDay = useViewedDay((s) => s.day);
   const myBreak = useMyBreak().data?.break;
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -249,6 +254,13 @@ export function DashboardPage({
   useEffect(() => {
     setLayout(resolveDashboardLayout(user?.dashboard_layout));
   }, [user?.dashboard_layout]);
+
+  const shownDay = customizing ? today : viewedDay ?? today;
+  const isToday = shownDay === today;
+  useBackHandler(!isToday, () => {
+    setViewedDay(null);
+    return true;
+  });
 
   useBackHandler(customizing && !addModalOpen, () => {
     setCustomizing(false);
@@ -283,9 +295,9 @@ export function DashboardPage({
   const isVisible = (id: string) => visibleWidgets.some((w) => w.id === id);
 
   const { data: dayData } = useQuery({
-    queryKey: ["nutrition", "day", today],
+    queryKey: ["nutrition", "day", shownDay],
     queryFn: () =>
-      apiGet<{ days: DayNutrition[] }>(`/api/v1/nutrition/logs?from=${today}&to=${today}`),
+      apiGet<{ days: DayNutrition[] }>(`/api/v1/nutrition/logs?from=${shownDay}&to=${shownDay}`),
     enabled: isVisible("calories_macros") || isVisible("hydration"),
   });
 
@@ -314,10 +326,12 @@ export function DashboardPage({
     enabled: isVisible("body_weight"),
   });
 
+  const daysBack = Math.round((Date.parse(today) - Date.parse(shownDay)) / 86_400_000);
+  const healthDays = daysBack < 7 ? 7 : daysBack < 30 ? 30 : 90;
   const { data: hcData } = useQuery({
-    queryKey: ["health-connect", 7],
-    queryFn: () => apiGet<HealthConnectSummary>("/api/v1/health-connect/summary?days=7"),
-    enabled: isVisible("health_connect"),
+    queryKey: ["health-connect", healthDays],
+    queryFn: () => apiGet<HealthConnectSummary>(`/api/v1/health-connect/summary?days=${healthDays}`),
+    enabled: isVisible("health_connect") && daysBack < 90,
   });
 
   const { data: feedData } = useQuery({
@@ -329,11 +343,11 @@ export function DashboardPage({
   const waterMutation = useMutation({
     mutationFn: (amountMl: number) =>
       apiPost<{ log?: { id?: string } }>("/api/v1/nutrition/water", {
-        logged_date: today,
+        logged_date: shownDay,
         amount_ml: amountMl,
       }),
     onSuccess: (res, amountMl) => {
-      void maybeAutoWriteHydration(amountMl, res?.log?.id);
+      void maybeAutoWriteHydration(shownDay, amountMl, res?.log?.id);
       queryClient.invalidateQueries({ queryKey: ["nutrition"] });
       toast(
         `+${waterUnit === "oz" ? `${mlToOz(amountMl)} oz` : `${amountMl} ml`} water`,
@@ -344,7 +358,7 @@ export function DashboardPage({
 
   const toggleDayTypeMutation = useMutation({
     mutationFn: (nextType: "training" | "rest") =>
-      apiPut("/api/v1/nutrition/day-type", { date: today, day_type: nextType }),
+      apiPut("/api/v1/nutrition/day-type", { date: shownDay, day_type: nextType }),
     onSuccess: async (_, nextType) => {
       await queryClient.invalidateQueries({ queryKey: ["nutrition"] });
       toast(
@@ -565,7 +579,7 @@ export function DashboardPage({
         );
 
       case "health_connect": {
-        const hcToday = hcData?.today;
+        const hcToday = isToday ? hcData?.today : hcData?.days.find((d) => d.date === shownDay);
         const sleepHrs = hcToday?.sleep_minutes
           ? `${Math.floor(hcToday.sleep_minutes / 60)}h ${hcToday.sleep_minutes % 60}m`
           : "—";
@@ -622,6 +636,8 @@ export function DashboardPage({
                   ) : null}
                 </div>
               </div>
+            ) : !isToday ? (
+              <p className="text-sm text-ink-muted">Nothing was synced on this day.</p>
             ) : (
               <div className="space-y-2">
                 <p className="text-sm text-ink-faint">Connect {HEALTH_APP} to see steps, sleep, active calories and resting heart rate here.</p>
@@ -934,11 +950,11 @@ export function DashboardPage({
     }
   };
 
-  const shortDate = new Date().toLocaleDateString(undefined, {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  });
+  const canPlan = isVisible("calories_macros") || isVisible("hydration");
+  // Another day shows only the cards that are about a single day
+  const dayWidgets = visibleWidgets.filter(
+    (w) => w.id === "calories_macros" || w.id === "hydration" || (w.id === "health_connect" && daysBack > 0 && daysBack < 90)
+  );
 
   return (
     <div className="space-y-4">
@@ -1006,14 +1022,18 @@ export function DashboardPage({
         </div>
       ) : (
         <div className="flex items-center justify-between gap-2 min-h-6">
-          <p className="text-xs font-medium text-ink-muted truncate">
-            {shortDate} · {user?.display_name.split(" ")[0] ?? "Athlete"}
-            {myBreak && (
-              <button type="button" onClick={onOpenBreak} className="ml-1 font-semibold text-ink-soft cursor-pointer hover:text-ink">
-                · {breakLabel(myBreak)}
-              </button>
-            )}
-          </p>
+          <DayBar day={shownDay} canPlan={canPlan} />
+          {!isToday ? (
+            <Button size="sm" variant="secondary" onClick={() => setViewedDay(null)}>
+              Back to today
+            </Button>
+          ) : myBreak ? (
+            <button type="button" onClick={onOpenBreak} className="min-w-0 truncate text-xs font-semibold text-ink-soft cursor-pointer hover:text-ink">
+              {breakLabel(myBreak)}
+            </button>
+          ) : (
+            <p className="min-w-0 truncate text-xs font-medium text-ink-muted">{user?.display_name.split(" ")[0]}</p>
+          )}
           <button
             type="button"
             onClick={() => setCustomizing(true)}
@@ -1024,11 +1044,19 @@ export function DashboardPage({
         </div>
       )}
 
-      {!customizing && modeFlags.workouts && <WatchWorkoutPrompt />}
-      {!customizing && modeFlags.workouts && <YearReviewPrompt />}
+      {!customizing && isToday && modeFlags.workouts && <WatchWorkoutPrompt />}
+      {!customizing && isToday && modeFlags.workouts && <YearReviewPrompt />}
 
       {/* Modular Widget Grid */}
-      {visibleWidgets.length === 0 ? (
+      {!isToday ? (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 items-start">
+          {dayWidgets.map((w) => (
+            <div key={w.id}>{renderWidgetBody(w.id)}</div>
+          ))}
+          {daysBack > 0 && modeFlags.workouts && <DayWorkouts day={shownDay} unit={weightUnit} onOpen={() => onNavigate("workout")} />}
+          {daysBack < 0 && dayWidgets.length === 0 && <p className="text-sm text-ink-muted">Nothing to show for this day.</p>}
+        </div>
+      ) : visibleWidgets.length === 0 ? (
         <Card className="p-8 text-center space-y-3">
           <div className="text-sm font-semibold text-ink">All dashboard widgets are hidden</div>
           <p className="text-xs text-ink-muted">
@@ -1135,7 +1163,8 @@ export function DashboardPage({
           open={aiOpenLocal}
           onOpenChange={setAiOpenLocal}
           mealSlot={defaultMealSlot()}
-          loggedDate={today}
+          loggedDate={shownDay}
+          onDateChange={setViewedDay}
           onOpenSettings={() => onNavigate("settings")}
         />
       )}

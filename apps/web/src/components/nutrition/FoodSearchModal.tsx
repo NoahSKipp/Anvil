@@ -8,6 +8,8 @@ import { maybeAutoWriteNutrition } from "../../lib/health-connect";
 import type { FoodItem, Recipe } from "../../lib/types";
 import { Badge, Button, Input, Label, Modal, SelectNative, cn, useToast } from "../ui/primitives";
 import { FoodDetailModal } from "./FoodDetailModal";
+import { dayNote } from "../../lib/viewed-day";
+import { DayPicker } from "./DayPicker";
 import { MealSlotChips } from "./MealSlotChips";
 
 export function FoodSearchModal({
@@ -15,6 +17,7 @@ export function FoodSearchModal({
   onOpenChange,
   mealSlot: initialSlot,
   loggedDate,
+  onDateChange,
   onLogged,
   onOpenFoodDetail,
   onOpenAi,
@@ -24,6 +27,7 @@ export function FoodSearchModal({
   onOpenChange: (open: boolean) => void;
   mealSlot: MealSlot;
   loggedDate: string;
+  onDateChange: (date: string) => void;
   onLogged: () => void;
   onOpenFoodDetail?: (food: FoodItem) => void;
   onOpenAi?: (slot: MealSlot) => void;
@@ -116,6 +120,7 @@ export function FoodSearchModal({
       const name = String(payload.name ?? "Meal");
       const slot = String(payload.meal_slot ?? mealSlot);
       void maybeAutoWriteNutrition({
+        date: loggedDate,
         name,
         mealSlot: slot,
         calories: Number(payload.calories_kcal ?? 0),
@@ -127,7 +132,7 @@ export function FoodSearchModal({
         sodiumMg: Number(payload.sodium_mg ?? 0),
       });
       queryClient.invalidateQueries({ queryKey: ["nutrition"] });
-      toast(`Logged to ${mealSlot}`, "success");
+      toast(`Logged to ${mealSlot}${dayNote(loggedDate)}`, "success");
       setSelectedFood(null);
       setQaName("");
       setQaCal("");
@@ -212,7 +217,10 @@ export function FoodSearchModal({
       fullScreenMobile
     >
       <div className="space-y-4 font-nutrition">
-        <MealSlotChips value={mealSlot} onChange={setMealSlot} />
+        <div className="space-y-1">
+          <MealSlotChips value={mealSlot} onChange={setMealSlot} />
+          <DayPicker value={loggedDate} onChange={onDateChange} />
+        </div>
         {(onOpenAi || onOpenBarcode) && (
           <div className="grid grid-cols-2 gap-2">
             {onOpenAi && (

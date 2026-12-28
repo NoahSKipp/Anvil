@@ -36,6 +36,7 @@ import {
   MapPin,
   GripVertical,
   Heart,
+  Lightbulb,
   Link2,
   Lock,
   Maximize2,
@@ -48,6 +49,7 @@ import {
   Settings,
   Timer,
   Trash2,
+  TrendingUp,
   Trophy,
   Volume2,
   Watch,
@@ -294,6 +296,7 @@ function SortableActiveExercise({
   showRpe,
   showPlateCalc,
   bigSet,
+  showTargets,
   onBigSet,
   tightTop,
   tightBottom,
@@ -309,6 +312,7 @@ function SortableActiveExercise({
   showRpe: boolean;
   showPlateCalc: boolean;
   bigSet: boolean;
+  showTargets: boolean;
   onBigSet: (big: boolean) => void;
   tightTop: boolean;
   tightBottom: boolean;
@@ -645,7 +649,7 @@ function SortableActiveExercise({
         <PrivateExerciseNote exerciseId={ex.exercise_id} open={notesOpen} />
       </div>
 
-      <ProgressionChip ex={ex} exIndex={exIndex} unit={unit} load={load} onOpenDetail={onOpenDetail} />
+      <ProgressionChip ex={ex} exIndex={exIndex} unit={unit} load={load} show={showTargets} onOpenDetail={onOpenDetail} />
 
       {/* Sets Table */}
       <div className="px-2 pb-3 pt-1">
@@ -743,7 +747,7 @@ function SortableActiveExercise({
 
             const isLive = sIdx === liveSetIndex && !isDuration && !isDistDur;
             const liveReps = set.reps ?? ghost?.reps ?? null;
-            const toBeat = isLive ? weightToBeat(bestsData?.rep_records, liveReps) : null;
+            const toBeat = isLive && showTargets ? weightToBeat(bestsData?.rep_records, liveReps) : null;
             const toBeatText = toBeat && `Best for ${liveReps}+ reps: ${load.adds ? "+" : ""}${load.show(toBeat.weight_kg)} ${unit}`;
 
             if (isLive && bigSet) {
@@ -1594,6 +1598,7 @@ export function ActiveWorkoutSheet({
                                 showRpe={prefs.showRpe}
                                 showPlateCalc={prefs.showPlateCalc}
                                 bigSet={prefs.bigSet}
+                                showTargets={prefs.showTargets}
                                 onBigSet={(big) => updatePref("bigSet", big)}
                                 liveSetIndex={live?.exerciseIndex === i ? live.setIndex : null}
                                 tightTop={tightTop}
@@ -1888,6 +1893,8 @@ export function ActiveWorkoutSheet({
           {([
             { key: "bigSet", icon: Maximize2, title: "Large Current Set", text: "Shows the set you are doing as a large card with big buttons" },
             { key: "showStreak", icon: Flame, title: "Streak Screen", text: "Shows your weekly streak after each workout" },
+            { key: "showTargets", icon: TrendingUp, title: "Progression Hints", text: "Suggests the next weight and reps, and shows the weight to beat" },
+            { key: "showPlateaus", icon: Lightbulb, title: "Plateau Hints", text: "Points out lifts without progress and what could help" },
           ] as const).map((row) => (
             <div key={row.key} className="px-4 py-4 flex items-center justify-between gap-4">
               <div className="flex items-center gap-3 min-w-0">

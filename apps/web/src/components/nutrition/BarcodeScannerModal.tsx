@@ -14,6 +14,8 @@ import {
   Utensils,
 } from "lucide-react";
 import { todayIsoDate, type MealSlot } from "@anvil/shared";
+import { dayNote } from "../../lib/viewed-day";
+import { DayPicker } from "./DayPicker";
 import { MealSlotChips } from "./MealSlotChips";
 import { ApiError, apiGet, apiPost } from "../../lib/api";
 import { CommunityFoodModal } from "./CommunityFoodModal";
@@ -110,7 +112,8 @@ export function BarcodeScannerModal({
   open,
   onOpenChange,
   mealSlot: initialSlot = "lunch",
-  loggedDate,
+  loggedDate = todayIsoDate(),
+  onDateChange,
   mode = "log",
   onPickFood,
   pickButtonLabel = "Add to Recipe",
@@ -120,6 +123,8 @@ export function BarcodeScannerModal({
   onOpenChange: (open: boolean) => void;
   mealSlot?: MealSlot;
   loggedDate?: string;
+  /** Shows a choice of the day */
+  onDateChange?: (date: string) => void;
   mode?: "log" | "pick";
   onPickFood?: (food: FoodItem, servings: number) => void;
   pickButtonLabel?: string;
@@ -459,7 +464,7 @@ export function BarcodeScannerModal({
 
     try {
       await apiPost("/api/v1/nutrition/logs", {
-        logged_date: loggedDate ?? todayIsoDate(),
+        logged_date: loggedDate,
         meal_slot: mealSlot,
         entry_type: "food",
         food_id: foundFood.id,
@@ -477,6 +482,7 @@ export function BarcodeScannerModal({
         sodium_mg: sodium,
       });
       void maybeAutoWriteNutrition({
+        date: loggedDate,
         name: foundFood.name,
         mealSlot,
         calories,
@@ -488,7 +494,7 @@ export function BarcodeScannerModal({
         sodiumMg: sodium,
       });
       queryClient.invalidateQueries({ queryKey: ["nutrition"] });
-      toast(`Logged ${foundFood.name} to ${mealSlot}`, "success");
+      toast(`Logged ${foundFood.name} to ${mealSlot}${dayNote(loggedDate)}`, "success");
       setFoundFood(null);
       setManualCode("");
       if (!scanNext) {
@@ -513,6 +519,7 @@ export function BarcodeScannerModal({
       {mode === "log" && (
         <div className="mb-3">
           <MealSlotChips value={mealSlot} onChange={setMealSlot} />
+          {onDateChange && <DayPicker value={loggedDate} onChange={onDateChange} />}
         </div>
       )}
       <CommunityFoodModal

@@ -12,6 +12,10 @@ export interface WorkoutUiPrefs {
   bigSet: boolean;
   /** The streak screen after a workout. */
   showStreak: boolean;
+  /** Next target and weight to beat while training. */
+  showTargets: boolean;
+  /** Lifts without progress: while training, on the exercise page and in Statistics. */
+  showPlateaus: boolean;
 }
 
 export const DEFAULT_WORKOUT_PREFS: WorkoutUiPrefs = {
@@ -20,6 +24,8 @@ export const DEFAULT_WORKOUT_PREFS: WorkoutUiPrefs = {
   showRpe: false,
   bigSet: true,
   showStreak: true,
+  showTargets: true,
+  showPlateaus: true,
 };
 
 export function loadWorkoutPrefs(): WorkoutUiPrefs {
@@ -33,6 +39,8 @@ export function loadWorkoutPrefs(): WorkoutUiPrefs {
       showRpe: typeof parsed.showRpe === "boolean" ? parsed.showRpe : false,
       bigSet: typeof parsed.bigSet === "boolean" ? parsed.bigSet : true,
       showStreak: typeof parsed.showStreak === "boolean" ? parsed.showStreak : true,
+      showTargets: typeof parsed.showTargets === "boolean" ? parsed.showTargets : true,
+      showPlateaus: typeof parsed.showPlateaus === "boolean" ? parsed.showPlateaus : true,
     };
   } catch {
     return DEFAULT_WORKOUT_PREFS;

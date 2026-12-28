@@ -17,6 +17,7 @@ import { useScrollLock } from "../../lib/scroll-lock";
 import { useActiveWorkoutStore } from "../../stores/active-workout-store";
 import { useAuthStore } from "../../stores/auth-store";
 import { cn } from "../ui/primitives";
+import { dayName, setViewedDay } from "../../lib/viewed-day";
 import { useModeFlags } from "../../lib/app-mode";
 
 export type QuickActionType =
@@ -37,11 +38,14 @@ export function QuickActionSheet({
   onOpenChange,
   onAction,
   syncingHealth = false,
+  day = null,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onAction: (action: QuickActionType) => void;
   syncingHealth?: boolean;
+  /** The day on screen when it is not today */
+  day?: string | null;
 }) {
   const activeWorkout = useActiveWorkoutStore((s) => s.workout);
   const waterUnit = useAuthStore((s) => s.user?.water_unit ?? "ml");
@@ -104,7 +108,7 @@ export function QuickActionSheet({
   }> = [
     {
       id: "copy_yesterday",
-      title: "Copy Yesterday",
+      title: day ? "Copy Day Before" : "Copy Yesterday",
       subtitle: "Repeat meals",
       icon: Copy,
       iconTint: "bg-water/15 text-water",
@@ -163,6 +167,17 @@ export function QuickActionSheet({
             Done
           </button>
         </div>
+
+        {day && flags.nutrition && (
+          <div className="mb-3 flex items-center justify-between gap-2 rounded-xl bg-accent/15 py-1 pl-3.5 pr-1 text-sm text-ink">
+            <span>
+              Adding food to <b>{dayName(day)}</b>
+            </span>
+            <button type="button" onClick={() => setViewedDay(null)} className="h-9 shrink-0 rounded-lg px-3 font-semibold underline cursor-pointer">
+              Use today
+            </button>
+          </div>
+        )}
 
         {/* Quick Icon Tiles */}
         <div className={cn("grid gap-2 rounded-2xl bg-well border border-ink/[0.06] p-3 mb-3", quickTiles.length === 4 ? "grid-cols-4" : quickTiles.length === 3 ? "grid-cols-3" : "grid-cols-2")}>

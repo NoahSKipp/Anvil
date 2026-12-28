@@ -1,3 +1,4 @@
+import { todayIsoDate } from "@anvil/shared";
 import { registerPlugin } from "@capacitor/core";
 import { isNativeApp } from "./platform";
 
@@ -167,7 +168,9 @@ export async function maybeAutoWriteWorkout(opts: {
   }
 }
 
+/** Written with the current time, so entries for another day stay out. */
 export async function maybeAutoWriteNutrition(opts: {
+  date: string;
   id?: string;
   name: string;
   mealSlot: string;
@@ -179,7 +182,7 @@ export async function maybeAutoWriteNutrition(opts: {
   sugar?: number;
   sodiumMg?: number;
 }) {
-  if (!isNativeApp() || !getHealthConnectPrefs().autoWriteNutrition) return;
+  if (!isNativeApp() || !getHealthConnectPrefs().autoWriteNutrition || opts.date !== todayIsoDate()) return;
   try {
     await HealthConnectNative.writeNutrition({
       name: opts.name,
@@ -198,8 +201,8 @@ export async function maybeAutoWriteNutrition(opts: {
   }
 }
 
-export async function maybeAutoWriteHydration(amountMl: number, id?: string) {
-  if (!isNativeApp() || !getHealthConnectPrefs().autoWriteHydration || amountMl <= 0) return;
+export async function maybeAutoWriteHydration(date: string, amountMl: number, id?: string) {
+  if (!isNativeApp() || !getHealthConnectPrefs().autoWriteHydration || amountMl <= 0 || date !== todayIsoDate()) return;
   try {
     await HealthConnectNative.writeHydration({
       amountMl,
