@@ -64,6 +64,7 @@ import type {
   Workout,
 } from "../lib/types";
 import { setViewedDay, useViewedDay } from "../lib/viewed-day";
+import { CompareCaloriesCard } from "../components/social/FriendNutrition";
 import { DayBar } from "../components/dashboard/DayBar";
 import { DayWorkouts } from "../components/dashboard/DayWorkouts";
 import { useToday } from "../lib/local-day";
@@ -886,6 +887,9 @@ export function DashboardPage({
           </Card>
         );
       }
+
+      case "compare_calories":
+        return <CompareCaloriesCard />;
 
       case "friends_feed": {
         const posts = feedData?.posts ?? [];

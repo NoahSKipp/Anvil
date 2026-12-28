@@ -58,6 +58,7 @@ import { FoodSearchModal } from "../components/nutrition/FoodSearchModal";
 import { BarcodeScannerModal } from "../components/nutrition/BarcodeScannerModal";
 import { RecipeBuilderModal } from "../components/nutrition/RecipeBuilderModal";
 import { AiMealParserModal } from "../components/nutrition/AiMealParserModal";
+import { CompareCaloriesCard } from "../components/social/FriendNutrition";
 import { FoodDetailModal } from "../components/nutrition/FoodDetailModal";
 import { NutritionTargetCalculatorModal } from "../components/nutrition/NutritionTargetCalculatorModal";
 
@@ -68,7 +69,7 @@ const SLOT_LABELS: Record<MealSlot, string> = {
   snacks: "Snacks",
 };
 
-type NutritionSectionId = "rings" | "water" | "body" | "meals";
+type NutritionSectionId = "rings" | "friends" | "water" | "body" | "meals";
 interface NutritionSection {
   id: NutritionSectionId;
   visible: boolean;
@@ -76,12 +77,14 @@ interface NutritionSection {
 const NUTRITION_LAYOUT_KEY = "anvil_nutrition_layout_v1";
 const NUTRITION_SECTION_LABELS: Record<NutritionSectionId, string> = {
   rings: "Calories & macros",
+  friends: "Compare with friends",
   water: "Water",
   body: "Body weight & measurements",
   meals: "Meals",
 };
 const DEFAULT_NUTRITION_LAYOUT: NutritionSection[] = [
   { id: "rings", visible: true },
+  { id: "friends", visible: true },
   { id: "water", visible: true },
   { id: "body", visible: true },
   { id: "meals", visible: true },
@@ -93,7 +96,12 @@ function loadNutritionLayout(): NutritionSection[] {
     if (!Array.isArray(raw)) return DEFAULT_NUTRITION_LAYOUT;
     const known = raw.filter((r) => r && r.id in NUTRITION_SECTION_LABELS);
     const missing = DEFAULT_NUTRITION_LAYOUT.filter((d) => !known.some((k) => k.id === d.id));
-    return [...known.map((k) => ({ id: k.id, visible: Boolean(k.visible) })), ...missing];
+    const all = [...known.map((k) => ({ id: k.id, visible: Boolean(k.visible) })), ...missing];
+    if (known.some((k) => k.id === "friends")) return all;
+    // Newer than the saved order: right under the calories, wherever those are
+    const rest = all.filter((s) => s.id !== "friends");
+    rest.splice(rest.findIndex((s) => s.id === "rings") + 1, 0, { id: "friends", visible: true });
+    return rest;
   } catch {
     return DEFAULT_NUTRITION_LAYOUT;
   }
@@ -651,7 +659,7 @@ export function NutritionPage({
           setLayout([...arrayMove(visibleSections, from, to), ...layout.filter((s) => !s.visible)])
         }
         twoColumnsFrom={640}
-        className="grid sm:grid-cols-2 gap-4"
+        className="grid grid-cols-1 sm:grid-cols-2 gap-4"
       >
         {visibleSections.map((s) => {
           const half = (s.id === "water" || s.id === "body") &&
@@ -659,6 +667,7 @@ export function NutritionPage({
           return (
             <HoldToSortItem key={s.id} id={s.id} className={half ? "" : "sm:col-span-2"}>
               {s.id === "rings" && SECTION_RINGS}
+              {s.id === "friends" && <CompareCaloriesCard date={date} />}
               {s.id === "water" && SECTION_WATER}
               {s.id === "body" && SECTION_BODY}
               {s.id === "meals" && SECTION_MEALS}

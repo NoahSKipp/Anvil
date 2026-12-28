@@ -12,7 +12,8 @@ export type DashboardWidgetId =
   | "body_weight"
   | "weekly_muscle"
   | "recent_prs"
-  | "friends_feed";
+  | "friends_feed"
+  | "compare_calories";
 
 export interface DashboardWidgetMeta {
   id: DashboardWidgetId;
@@ -100,6 +101,13 @@ export const DASHBOARD_WIDGETS: DashboardWidgetMeta[] = [
     id: "friends_feed",
     title: "Friends Workout Feed",
     description: "Latest posts and lifts shared by friends on Anvil.",
+    defaultVisible: false,
+    defaultSize: "full",
+  },
+  {
+    id: "compare_calories",
+    title: "Compare Calories",
+    description: "Opens your day next to a friend's: calories and macros.",
     defaultVisible: false,
     defaultSize: "full",
   },

@@ -41,7 +41,7 @@ export const WORKOUT_ONLY_WIDGETS = new Set([
   "recent_prs",
   "friends_feed",
 ]);
-export const NUTRITION_ONLY_WIDGETS = new Set(["calories_macros", "hydration"]);
+export const NUTRITION_ONLY_WIDGETS = new Set(["calories_macros", "hydration", "compare_calories"]);
 
 export function widgetAllowed(id: string, flags: ModeFlags): boolean {
   if (!flags.workouts && WORKOUT_ONLY_WIDGETS.has(id)) return false;
