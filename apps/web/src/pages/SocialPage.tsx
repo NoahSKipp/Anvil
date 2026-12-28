@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  ChevronRight,
   Trophy,
   BookmarkPlus,
   Flag,
@@ -63,7 +64,6 @@ import { ExerciseThumbnail } from "../components/workout/ExerciseMedia";
 import { HeartRateTimelineChart } from "../components/workout/HeartRateTimelineChart";
 import { WorkoutDetailModal } from "../components/social/WorkoutDetailModal";
 import { EditWorkoutModal } from "../components/workout/EditWorkoutModal";
-import { FriendsNutritionSection } from "../components/social/FriendNutrition";
 import { CompareModal, ProfileMediaStrip, ProfileStatsPanel } from "../components/social/ProfileStats";
 import { CommentsModal } from "../components/social/CommentsModal";
 import { LikeButton } from "../components/social/LikeButton";
@@ -517,6 +517,7 @@ export function SocialPage({
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
+  const [followersOpen, setFollowersOpen] = useState(false);
   const [tab, setTab] = useState<"feed" | "friends" | "challenges" | "profile">("feed");
   const [compareWith, setCompareWith] = useState<SocialUser | null>(null);
   const [feedScope, setFeedScope] = useState<"friends" | "all" | "mine">("friends");
@@ -841,8 +842,6 @@ export function SocialPage({
             </Card>
           )}
 
-          <FriendsNutritionSection />
-
           <Card className="p-4 space-y-2.5">
             <div className="text-xs font-semibold text-ink-muted">
               Following ({friendsData?.following?.length ?? 0})
@@ -887,41 +886,6 @@ export function SocialPage({
               ))
             )}
           </Card>
-
-          {(friendsData?.followers ?? []).length > 0 && (
-            <Card className="p-4 space-y-2.5">
-              <div className="text-xs font-semibold text-ink-muted">
-                Followers ({friendsData!.followers.length})
-              </div>
-              {friendsData!.followers.map((f) => (
-                <div
-                  key={f.friendship_id}
-                  className="flex items-center justify-between gap-3 rounded-xl bg-well border border-ink/[0.06] px-3 py-2.5"
-                >
-                  <button
-                    type="button"
-                    onClick={() => setSelectedProfileId(f.user.id)}
-                    className="flex items-center gap-3 min-w-0 text-left cursor-pointer"
-                  >
-                    <UserAvatar name={f.user.display_name} avatarUrl={f.user.avatar_url} size="sm" />
-                    <div className="min-w-0">
-                      <div className="text-sm font-semibold text-ink truncate">{f.user.display_name}</div>
-                      <div className="text-xs text-ink-faint truncate">
-                        {f.user.username ? `@${f.user.username}` : f.user.bio ?? ""}
-                      </div>
-                    </div>
-                  </button>
-                  {f.i_follow_back ? (
-                    <span className="text-xs text-ink-faint shrink-0">Following</span>
-                  ) : (
-                    <Button size="sm" variant="secondary" onClick={() => void sendFriendReq(f.user.id)}>
-                      <UserPlus className="w-3.5 h-3.5" /> Follow back
-                    </Button>
-                  )}
-                </div>
-              ))}
-            </Card>
-          )}
 
           {(friendsData?.outgoing_requests ?? []).length > 0 && (
             <Card className="p-4 space-y-2.5">
@@ -996,7 +960,28 @@ export function SocialPage({
       {/* MY PROFILE TAB */}
       {tab === "profile" && (
         <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            {([
+              ["Followers", friendsData?.followers?.length ?? 0, () => setFollowersOpen(true)],
+              ["Following", friendsData?.following?.length ?? 0, () => setTab("friends")],
+            ] as const).map(([label, count, open]) => (
+              <button
+                key={label}
+                type="button"
+                onClick={open}
+                className="flex items-center justify-between rounded-2xl border border-ink/[0.06] bg-surface px-4 py-3 text-left cursor-pointer hover:border-ink/[0.14] press"
+              >
+                <span>
+                  <span className="block font-stat text-2xl font-bold leading-none text-ink tabular-nums">{count}</span>
+                  <span className="mt-1 block text-xs text-ink-muted">{label}</span>
+                </span>
+                <ChevronRight className="h-4 w-4 text-ink-faint" />
+              </button>
+            ))}
+          </div>
+
           <RanksCard />
+
           <Card className="p-5 space-y-4">
             <AvatarUploader
               name={profName}
@@ -1072,7 +1057,7 @@ export function SocialPage({
             <BlockedUsersList />
           </Card>
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 gap-3">
             <Card className="flex flex-col justify-between px-2 py-3.5 text-center">
               <div className="text-xs text-ink-faint">Workouts (8w)</div>
               <div className="font-stat text-2xl font-bold text-ink tabular-nums mt-1">
@@ -1083,12 +1068,6 @@ export function SocialPage({
               <div className="text-xs text-ink-faint">Volume (8w)</div>
               <div className="font-stat text-2xl font-bold text-ink tabular-nums mt-1">
                 {Math.round(formatWeight(myAnalytics?.total_volume_kg ?? 0, weightUnit)).toLocaleString()}
-              </div>
-            </Card>
-            <Card className="flex flex-col justify-between px-2 py-3.5 text-center">
-              <div className="text-xs text-ink-faint">Followers · Following</div>
-              <div className="font-stat text-2xl font-bold text-ink tabular-nums mt-1">
-                {friendsData?.followers?.length ?? 0} · {friendsData?.following?.length ?? 0}
               </div>
             </Card>
           </div>
@@ -1153,6 +1132,45 @@ export function SocialPage({
           refreshSocial();
         }}
       />
+
+      <Modal open={followersOpen} onOpenChange={setFollowersOpen} title="Followers" maxWidth="max-w-md" fullScreenMobile>
+        {(friendsData?.followers ?? []).length === 0 ? (
+          <p className="py-10 text-center text-sm text-ink-muted">Nobody follows you yet.</p>
+        ) : (
+          <div className="space-y-2.5">
+              {(friendsData?.followers ?? []).map((f) => (
+                <div
+                  key={f.friendship_id}
+                  className="flex items-center justify-between gap-3 rounded-xl bg-well border border-ink/[0.06] px-3 py-2.5"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFollowersOpen(false);
+                      setSelectedProfileId(f.user.id);
+                    }}
+                    className="flex items-center gap-3 min-w-0 text-left cursor-pointer"
+                  >
+                    <UserAvatar name={f.user.display_name} avatarUrl={f.user.avatar_url} size="sm" />
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-ink truncate">{f.user.display_name}</div>
+                      <div className="text-xs text-ink-faint truncate">
+                        {f.user.username ? `@${f.user.username}` : f.user.bio ?? ""}
+                      </div>
+                    </div>
+                  </button>
+                  {f.i_follow_back ? (
+                    <span className="text-xs text-ink-faint shrink-0">Following</span>
+                  ) : (
+                    <Button size="sm" variant="secondary" onClick={() => void sendFriendReq(f.user.id)}>
+                      <UserPlus className="w-3.5 h-3.5" /> Follow back
+                    </Button>
+                  )}
+                </div>
+              ))}
+          </div>
+        )}
+      </Modal>
 
       <CompareModal
         other={compareWith}

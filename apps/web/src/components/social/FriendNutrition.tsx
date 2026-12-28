@@ -1,15 +1,14 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Flame, Users } from "lucide-react";
+import { ChevronLeft, ChevronRight, Users } from "lucide-react";
 import { MEAL_SLOTS, addDaysIsoDate, type MealSlot } from "@anvil/shared";
 import { apiGet } from "../../lib/api";
-import { useModeFlags } from "../../lib/app-mode";
 import { useToday } from "../../lib/local-day";
 import { dayName } from "../../lib/viewed-day";
 import type { DayNutrition } from "../../lib/types";
 import { useAuthStore } from "../../stores/auth-store";
 import { UserAvatar } from "../layout/AppShell";
-import { Card, Modal, cn } from "../ui/primitives";
+import { Modal, cn } from "../ui/primitives";
 
 interface Macros {
   calories_kcal: number;
@@ -41,14 +40,6 @@ const SLOT_LABEL: Record<MealSlot, string> = {
   snacks: "Snacks",
 };
 
-function calColor(total: number, target: number) {
-  if (target <= 0 || total === 0) return "var(--color-ink-faint)";
-  const r = total / target;
-  if (r > 1.1) return "var(--color-danger)";
-  if (r >= 0.85) return "var(--color-success)";
-  return "var(--color-warning)";
-}
-
 const WHO = "You can compare with friends: people you follow who also follow you, and who share their nutrition in Settings → Privacy & Social.";
 
 export function useFriendsNutrition(enabled = true) {
@@ -57,73 +48,6 @@ export function useFriendsNutrition(enabled = true) {
     queryFn: () => apiGet<{ friends: Array<Overview & { date: string }> }>("/api/v1/nutrition/friends"),
     enabled,
   });
-}
-
-export function FriendsNutritionSection() {
-  const [openId, setOpenId] = useState<string | null>(null);
-  const { nutrition } = useModeFlags();
-  const { data } = useFriendsNutrition(nutrition);
-  if (!nutrition || !data) return null;
-  const list = data.friends;
-  if (list.length === 0) {
-    return (
-      <Card className="p-4 space-y-1">
-        <div className="text-sm font-semibold text-ink">Compare calories</div>
-        <p className="text-xs text-ink-muted leading-relaxed">{WHO}</p>
-      </Card>
-    );
-  }
-
-  return (
-    <>
-      <Card className="p-4 space-y-3">
-        <div className="flex items-center gap-1.5 text-xs font-semibold text-ink-muted">
-          <Flame className="w-3.5 h-3.5 text-warning" /> Friends' calories today · tap to compare
-        </div>
-        <div className="grid gap-2.5">
-          {list.map((f) => {
-            const pct = f.target.calories_kcal > 0 ? Math.min(100, (f.totals.calories_kcal / f.target.calories_kcal) * 100) : 0;
-            const color = calColor(f.totals.calories_kcal, f.target.calories_kcal);
-            return (
-              <button
-                key={f.user.id}
-                type="button"
-                onClick={() => setOpenId(f.user.id)}
-                className="text-left rounded-xl bg-well border border-ink/[0.06] hover:border-ink/[0.14] p-3 space-y-2.5 cursor-pointer transition-colors press"
-              >
-                <div className="flex items-center gap-3">
-                  <UserAvatar name={f.user.display_name} avatarUrl={f.user.avatar_url} size="sm" />
-                  <div className="min-w-0 flex-1">
-                    <div className="text-sm font-semibold text-ink truncate">{f.user.display_name}</div>
-                    <div className="text-xs text-ink-faint">
-                      {f.entry_count === 0 ? "Nothing logged yet" : `${f.entry_count} item${f.entry_count === 1 ? "" : "s"} logged`}
-                    </div>
-                  </div>
-                  <div className="text-right font-mono tabular-nums">
-                    <div className="text-base font-bold" style={{ color }}>
-                      {Math.round(f.totals.calories_kcal)}
-                    </div>
-                    <div className="text-xs text-ink-faint">
-                      / {Math.round(f.target.calories_kcal)} kcal
-                    </div>
-                  </div>
-                </div>
-                <div className="h-1.5 rounded-full bg-ink/[0.07] overflow-hidden">
-                  <div className="h-full rounded-full" style={{ width: `${pct}%`, background: color }} />
-                </div>
-                <div className="flex gap-4 text-xs font-mono tabular-nums text-ink-muted">
-                  <span>P <b className="text-ink-soft">{Math.round(f.totals.protein_g)}g</b></span>
-                  <span>C <b className="text-water">{Math.round(f.totals.carbs_g)}g</b></span>
-                  <span>F <b className="text-warning">{Math.round(f.totals.fat_g)}g</b></span>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </Card>
-      <CompareCaloriesModal open={openId !== null} userId={openId} onClose={() => setOpenId(null)} />
-    </>
-  );
 }
 
 /** One line that opens the comparison, for Nutrition and Home. */

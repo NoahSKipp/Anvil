@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, Scale, Utensils } from "lucide-react";
+import { Scale, Utensils } from "lucide-react";
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { RANK_LIFT_LABELS, formatWeight, type RankLift, type RankTier } from "@anvil/shared";
 import { apiGet } from "../../lib/api";
@@ -8,7 +8,7 @@ import { useModeFlags } from "../../lib/app-mode";
 import type { PublicProfile, SocialPost, SocialUser } from "../../lib/types";
 import { useAuthStore } from "../../stores/auth-store";
 import { RankBadge } from "../ui/RankBadge";
-import { Card, Modal } from "../ui/primitives";
+import { Card, Modal, cn } from "../ui/primitives";
 import { CompareCaloriesModal, useFriendsNutrition } from "./FriendNutrition";
 import { PostPhotos } from "./PostPhotos";
 
@@ -99,6 +99,13 @@ export function ProfileStatsPanel({
         <Stat label="Following" value={s.following_count ?? 0} />
       </div>
 
+      {profile.friendship_status !== "self" && (
+        <div className={cn("grid gap-2", sharesCalories && "grid-cols-2")}>
+          <CompareButton icon={<Scale className="w-4 h-4" />} title="Compare lifts" onClick={onCompare} />
+          {sharesCalories && <CompareButton icon={<Utensils className="w-4 h-4" />} title="Compare calories" onClick={() => setCalories(true)} />}
+        </div>
+      )}
+
       <Card className="p-3.5 space-y-3">
         <div className="grid grid-cols-3 gap-3">
           <Stat
@@ -149,32 +156,20 @@ export function ProfileStatsPanel({
         </div>
       </Card>
 
-      {profile.friendship_status !== "self" && (
-        <CompareButton icon={<Scale className="w-4.5 h-4.5" />} title="Compare lifts" text="Your lifts and stats side by side" onClick={onCompare} />
-      )}
-      {sharesCalories && (
-        <CompareButton icon={<Utensils className="w-4.5 h-4.5" />} title="Compare calories" text="Your day of eating side by side" onClick={() => setCalories(true)} />
-      )}
       <CompareCaloriesModal open={calories} userId={profile.user.id} onClose={() => setCalories(false)} />
     </div>
   );
 }
 
-function CompareButton({ icon, title, text, onClick }: { icon: ReactNode; title: string; text: string; onClick: () => void }) {
+function CompareButton({ icon, title, onClick }: { icon: ReactNode; title: string; onClick: () => void }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="w-full flex items-center justify-between gap-3 rounded-2xl border border-ink/[0.08] bg-well px-4 py-3 text-left hover:border-ink/40 cursor-pointer"
+      className="flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-ink/[0.08] bg-raised px-1 text-[13px] font-semibold text-ink cursor-pointer hover:bg-raised-hover press"
     >
-      <span className="flex items-center gap-3">
-        <span className="w-9 h-9 rounded-xl bg-ink/10 text-ink-soft flex items-center justify-center">{icon}</span>
-        <span>
-          <span className="block text-sm font-semibold text-ink">{title}</span>
-          <span className="block text-xs text-ink-faint">{text}</span>
-        </span>
-      </span>
-      <ChevronRight className="w-4 h-4 text-ink-faint" />
+      <span className="text-ink-muted">{icon}</span>
+      {title}
     </button>
   );
 }
