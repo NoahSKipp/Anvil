@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Activity,
   BarChart3,
@@ -18,6 +18,7 @@ import { formatDuration } from "@anvil/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "../ui/primitives";
 import { usePullToRefresh } from "../../lib/pull-to-refresh";
+import { useSwipeTabs } from "../../lib/swipe-tabs";
 import { autoSyncHealth } from "../../lib/health-sync";
 import { useActiveWorkoutStore } from "../../stores/active-workout-store";
 import { useAuthStore } from "../../stores/auth-store";
@@ -124,6 +125,17 @@ export function AppShell({
       autoSyncHealth(qc, true),
     ]);
   }, !(workout && sheetOpen));
+
+  // The pages of the bar at the bottom, in its order
+  const pageRef = useRef<HTMLDivElement>(null);
+  const swipePages: NavTab[] = [
+    "dashboard",
+    ...(flags.nutrition ? (["nutrition"] as const) : []),
+    ...(flags.workouts ? (["workout"] as const) : []),
+    ...(flags.workouts && !flags.nutrition ? (["analytics"] as const) : []),
+    flags.workouts ? "social" : "settings",
+  ];
+  useSwipeTabs(pageRef, swipePages, activeTab, onTabChange, !(workout && sheetOpen));
 
   useEffect(() => {
     if (!workout) {
@@ -316,7 +328,7 @@ export function AppShell({
       )}
 
       {/* Main Content */}
-      <main className="flex-1 lg:pl-64 min-h-screen flex flex-col">
+      <main className="flex-1 lg:pl-64 min-h-screen flex flex-col overflow-x-clip">
         {/* Mobile Top Brand Header */}
         <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between px-4 py-2 bg-canvas  border-b border-ink/[0.07] safe-pt">
           <span className="font-display text-2xl font-bold text-ink truncate">
@@ -391,6 +403,7 @@ export function AppShell({
         )}
 
         <div
+          ref={pageRef}
           className={cn(
             "flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-3.5 sm:pt-5",
             workout && !sheetOpen ? "pb-36 lg:pb-10" : "pb-28 lg:pb-10"
