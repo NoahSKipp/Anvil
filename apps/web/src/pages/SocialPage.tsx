@@ -287,7 +287,7 @@ function WorkoutPostCard({
             src={post.photo_url}
             alt={post.title}
             loading="lazy"
-            className="w-full max-h-96 object-cover"
+            className="w-full max-h-[32rem] object-contain"
           />
         </div>
       )}

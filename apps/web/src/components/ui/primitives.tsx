@@ -336,8 +336,8 @@ export function useToast() {
   return useContext(ToastContext);
 }
 
-export function Skeleton({ className }: { className?: string }) {
-  return <div className={cn("animate-pulse rounded-lg bg-ink/[0.06]", className)} aria-hidden />;
+export function Skeleton({ className, style }: { className?: string; style?: React.CSSProperties }) {
+  return <div className={cn("animate-pulse rounded-lg bg-ink/[0.06]", className)} style={style} aria-hidden />;
 }
 
 export function EmptyState({

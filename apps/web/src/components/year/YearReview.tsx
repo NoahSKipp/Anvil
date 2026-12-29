@@ -9,7 +9,7 @@ import { PAGE_H, PAGE_W, pageImage, yearPages, type YearPage, type YearReview } 
 import { useAuthStore } from "../../stores/auth-store";
 import { ShareActions } from "../social/ShareActions";
 import { PostYear } from "./PostYear";
-import { Button, Modal, cn, useToast } from "../ui/primitives";
+import { Button, Modal, Skeleton, cn, useToast } from "../ui/primitives";
 
 const PAGE_SECONDS = 8;
 const HIDDEN_KEY = "anvil_year_review_hidden";
@@ -107,6 +107,20 @@ export function YearReviewCard() {
       )}
     </div>
   );
+}
+
+/** The finished picture, small, as it will be shared. */
+function SharePreview({ blob, alt }: { blob: Blob | null; alt: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!blob) return setUrl(null);
+    const made = URL.createObjectURL(blob);
+    setUrl(made);
+    return () => URL.revokeObjectURL(made);
+  }, [blob]);
+  const box = "mx-auto h-[40dvh] rounded-xl";
+  const style = { aspectRatio: `${PAGE_W} / ${PAGE_H}` };
+  return url ? <img src={url} alt={alt} className={box} style={style} /> : <Skeleton className={box} style={style} />;
 }
 
 function Story({ pages, year }: { pages: YearPage[]; year: number }) {
@@ -258,12 +272,15 @@ function Story({ pages, year }: { pages: YearPage[]; year: number }) {
         {posting ? (
           <PostYear pages={pages} year={year} first={page.id} onDone={() => setSharing(false)} />
         ) : (
-          <ShareActions
-            blob={blob}
-            filename={`anvil-${year}-in-iron-${page.id}.png`}
-            caption={`My ${year} in Iron, made with Anvil`}
-            onPost={() => setPosting(true)}
-          />
+          <div className="space-y-4">
+            <SharePreview blob={blob} alt={page.alt} />
+            <ShareActions
+              blob={blob}
+              filename={`anvil-${year}-in-iron-${page.id}.png`}
+              caption={`My ${year} in Iron, made with Anvil`}
+              onPost={() => setPosting(true)}
+            />
+          </div>
         )}
       </Modal>
     </div>

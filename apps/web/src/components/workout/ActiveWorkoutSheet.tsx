@@ -68,7 +68,7 @@ import {
 import { useActiveWorkoutStore, type FinishResult } from "../../stores/active-workout-store";
 import { useAuthStore } from "../../stores/auth-store";
 import { apiGet, apiPatch, apiPut } from "../../lib/api";
-import { resizePhotoDataUrl } from "../social/AvatarUploader";
+import { ImageCropModal } from "../ui/ImageCropModal";
 import { haptic } from "../../lib/haptics";
 import { isNativeAndroid } from "../../lib/platform";
 import { detectLivePr } from "../../lib/personal-bests";
@@ -1051,6 +1051,9 @@ export function ActiveWorkoutSheet({
   const [saveGymAdding, setSaveGymAdding] = useState(false);
   const [saveGymDraft, setSaveGymDraft] = useState("");
   const [savePhoto, setSavePhoto] = useState<string | null>(null);
+  /** The picture as it was chosen, to adjust it once more */
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [cropping, setCropping] = useState(false);
   const photoInputRef = useRef<HTMLInputElement>(null);
   const [finishing, setFinishing] = useState(false);
   const [timeOpen, setTimeOpen] = useState(false);
@@ -2008,27 +2011,45 @@ export function ActiveWorkoutSheet({
               type="file"
               accept="image/*"
               className="hidden"
-              onChange={async (e) => {
+              onChange={(e) => {
                 const f = e.target.files?.[0];
                 e.target.value = "";
                 if (!f) return;
-                try {
-                  setSavePhoto(await resizePhotoDataUrl(f));
-                } catch {
-                  toast("Could not read that image", "error");
-                }
+                setPhotoFile(f);
+                setCropping(true);
+              }}
+            />
+            <ImageCropModal
+              file={cropping ? photoFile : null}
+              longest={960}
+              quality={0.8}
+              onCancel={() => setCropping(false)}
+              onDone={(url) => {
+                setSavePhoto(url);
+                setCropping(false);
               }}
             />
             {savePhoto ? (
               <div className="relative">
-                <img src={savePhoto} alt="" className="w-full max-h-56 rounded-xl object-cover" />
-                <button
-                  type="button"
-                  onClick={() => setSavePhoto(null)}
-                  className="absolute right-2 top-2 rounded-full bg-black/70 px-2.5 py-1 text-xs font-semibold text-white cursor-pointer"
-                >
-                  Remove
-                </button>
+                <img src={savePhoto} alt="" className="w-full max-h-56 rounded-xl bg-well object-contain" />
+                <div className="absolute right-2 top-2 flex gap-1.5">
+                  {photoFile && (
+                    <button
+                      type="button"
+                      onClick={() => setCropping(true)}
+                      className="h-9 rounded-full bg-black/70 px-3 text-xs font-semibold text-white cursor-pointer"
+                    >
+                      Adjust
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setSavePhoto(null)}
+                    className="h-9 rounded-full bg-black/70 px-3 text-xs font-semibold text-white cursor-pointer"
+                  >
+                    Remove
+                  </button>
+                </div>
               </div>
             ) : (
               <button

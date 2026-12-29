@@ -91,10 +91,10 @@ function ShareCardBody({ data }: { data: ShareCardData }) {
                 src={cards[v.id].url}
                 alt={`Share card: ${v.label}`}
                 style={v.transparent ? { background: CHECKERBOARD } : undefined}
-                className="aspect-[4/5] max-h-[52dvh] rounded-2xl"
+                className="aspect-[4/5] max-h-[44dvh] rounded-2xl"
               />
             ) : (
-              <Skeleton className="aspect-[4/5] h-[52dvh] max-w-full rounded-2xl" />
+              <Skeleton className="aspect-[4/5] h-[44dvh] max-w-full rounded-2xl" />
             )}
           </div>
         ))}
