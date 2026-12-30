@@ -10,8 +10,8 @@ import sys
 
 app, ipa, url, out = sys.argv[1:]
 here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-repo = "https://github.com/NoahSKipp/Fitness"
-raw = "https://raw.githubusercontent.com/NoahSKipp/Fitness/main"
+repo = "https://github.com/NoahSKipp/Anvil"
+raw = "https://raw.githubusercontent.com/NoahSKipp/Anvil/main"
 
 
 def plist(path):

@@ -20,7 +20,7 @@ services:
       start_period: 10s
 
   app:
-    image: ${ANVIL_IMAGE:-ghcr.io/noahskipp/fitness:latest}
+    image: ${ANVIL_IMAGE:-ghcr.io/noahskipp/anvil:latest}
     # To build locally instead of pulling from GHCR, uncomment below and comment out `image:`:
     # build:
     #   context: .
