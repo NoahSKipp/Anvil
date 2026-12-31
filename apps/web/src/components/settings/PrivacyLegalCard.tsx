@@ -87,7 +87,7 @@ export function PrivacyLegalCard() {
             </a>
           )}
           <a
-            href="https://github.com/NoahSKipp/Fitness/blob/main/docs/THIRD_PARTY_NOTICES.md"
+            href="https://github.com/NoahSKipp/Anvil/blob/main/docs/THIRD_PARTY_NOTICES.md"
             target="_blank"
             rel="noreferrer"
             className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-raised px-4 text-sm font-semibold text-ink hover:bg-raised-hover"

@@ -20,7 +20,7 @@ import { Badge, Button, Card, cn, useToast } from "../ui/primitives";
 import { WearInstallerModal } from "./WearInstallerModal";
 import { FEATURES } from "../../lib/build-channel";
 
-const FALLBACK_WEAR_RELEASE_URL = "https://github.com/NoahSKipp/Fitness/releases/latest";
+const FALLBACK_WEAR_RELEASE_URL = "https://github.com/NoahSKipp/Anvil/releases/latest";
 
 export function WearOsCard() {
   const { toast } = useToast();

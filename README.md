@@ -120,7 +120,7 @@ Two build flavors exist: `selfhost` (sideload APK with in-app updater and watch 
 Every release has an `anvil-vX.Y.Z.ipa` for iOS 16.4 or newer. Apple only lets apps in through a store, and Anvil is not in the App Store, so it is installed with [SideStore](https://sidestore.io) or [AltStore](https://altstore.io), which sign it with your own Apple account:
 
 1. Set up SideStore or AltStore on the iPhone.
-2. Add this source there: `https://github.com/NoahSKipp/Fitness/releases/latest/download/altstore.json`
+2. Add this source there: `https://github.com/NoahSKipp/Anvil/releases/latest/download/altstore.json`
 3. Install Anvil from it. New versions then show up in the store, and **Settings → App Updates & Server** in Anvil opens them there too.
 
 With a free Apple account the store has to renew the app every 7 days, which it does by itself while it can run. Depending on the account, a sideloaded copy may be signed without Apple Health; Anvil says so in its settings.
