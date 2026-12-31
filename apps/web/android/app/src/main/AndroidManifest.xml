@@ -12,6 +12,10 @@
         <package android:name="org.thoughtcrime.securesms" />
         <package android:name="com.discord" />
         <package android:name="com.facebook.orca" />
+        <!-- "Take photo": without this Android hides the camera app and the gallery opens instead -->
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
     </queries>
 
     <application
