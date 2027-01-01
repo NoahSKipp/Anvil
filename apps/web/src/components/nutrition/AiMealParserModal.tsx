@@ -46,7 +46,6 @@ export function AiMealParserModal({
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [items, setItems] = useState<EditableItem[] | null>(null);
-  const [providerUsed, setProviderUsed] = useState<string | null>(null);
 
   const { data: aiStatus } = useQuery({
     queryKey: ["settings", "ai"],
@@ -143,7 +142,6 @@ export function AiMealParserModal({
           auto_log: false,
         });
       }
-      setProviderUsed(`${res.provider} · ${res.model}`);
       setItems(res.items.map((it) => ({ ...it, selected: true })));
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Failed to parse meal with AI.");
@@ -242,10 +240,10 @@ export function AiMealParserModal({
             <span className="text-ink-muted">AI Backend</span>
             {aiStatus.effective_configured ? (
               <Badge tone="emerald">
+                {/* Which model the server runs is the admin's business; your own choice is shown */}
                 {aiStatus.effective_source === "user"
-                  ? "Personal AI"
-                  : "Server AI"}{" "}
-                · {aiStatus.effective_provider} ({aiStatus.effective_model})
+                  ? `Personal AI · ${aiStatus.effective_provider} (${aiStatus.effective_model})`
+                  : "Server AI"}
               </Badge>
             ) : (
               <button
@@ -396,10 +394,7 @@ export function AiMealParserModal({
         ) : (
           <div className="space-y-4">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Badge tone="emerald">Editable Preview</Badge>
-                {providerUsed && <span className="text-xs text-ink-faint">{providerUsed}</span>}
-              </div>
+              <Badge tone="emerald">Editable Preview</Badge>
               <Button size="sm" variant="ghost" onClick={() => setItems(null)}>
                 Start Over
               </Button>

@@ -1345,7 +1345,7 @@ export function SettingsPage({
                     <div className="space-y-0.5">
                       <div className="font-semibold text-success">Configured by Server Admin</div>
                       <div className="text-ink-muted">
-                        AI meal logging uses <span className="text-ink font-mono">{aiData.server_provider}</span> ({aiData.server_model}) automatically — no personal API key required.
+                        AI meal logging works automatically, no personal API key required.
                       </div>
                     </div>
                     {personalAi && aiData.has_personal_override && (
