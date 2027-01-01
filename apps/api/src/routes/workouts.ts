@@ -42,7 +42,6 @@ import {
   syncRoutineFromWorkout,
 } from "../services/routine-sync.js";
 import { crosspostWorkoutToHevy } from "../services/hevy-crosspost.js";
-import { sendWorkoutToStrava } from "../services/strava.js";
 import { exportHevyCsvForUser, importHevyCsvForUser } from "../services/hevy-csv.js";
 import { HevyApiError, fetchHevyWorkouts, hevyWorkoutsToCsv } from "../services/hevy-api.js";
 import {
@@ -280,9 +279,6 @@ export async function hydrateWorkouts(
       active_calories_kcal: w.activeCaloriesKcal ?? null,
       wear_device_name: w.wearDeviceName ?? null,
       gym: w.gymName ?? null,
-      strava_sync_status: w.stravaSyncStatus ?? null,
-      strava_sync_error: w.stravaSyncError ?? null,
-      strava_activity_id: w.stravaActivityId ?? null,
       hevy_sync_status: w.hevySyncStatus ?? null,
       hevy_sync_error: w.hevySyncError ?? null,
       hevy_workout_id: w.hevyWorkoutId ?? null,
@@ -1201,10 +1197,7 @@ export const workoutsRoutes: FastifyPluginAsync = async (fastify) => {
         { visibility: b.visibility, isPrivate: b.is_private, photoUrl: b.photo_url }
       );
 
-      const [hevy, strava] = await Promise.all([
-        crosspostWorkoutToHevy(db, request.auth.userId, existing.id),
-        sendWorkoutToStrava(request.auth.userId, existing.id),
-      ]);
+      const hevy = await crosspostWorkoutToHevy(db, request.auth.userId, existing.id);
       const [hydrated] = await hydrateWorkouts(db, [
         (await db.select().from(workouts).where(eq(workouts.id, existing.id)).limit(1))[0] ?? finalRow,
       ]);
@@ -1213,7 +1206,6 @@ export const workoutsRoutes: FastifyPluginAsync = async (fastify) => {
         workout: hydrated,
         streak: await workoutStreak(request.auth.userId, finalRow.id),
         hevy,
-        strava,
         new_prs: newPrs,
         routine_diff_detected: routineDiffDetected,
         routine_diff_summary: routineDiffSummary,
@@ -1616,34 +1608,12 @@ export const workoutsRoutes: FastifyPluginAsync = async (fastify) => {
         await recalculatePersonalRecordsForExercises(db, request.auth.userId, affected);
       }
 
-      const skipped = { status: "skipped" as const };
-      const [hevy, strava] = await Promise.all([
-        existing.hevyWorkoutId ? crosspostWorkoutToHevy(db, request.auth.userId, existing.id) : skipped,
-        existing.stravaActivityId ? sendWorkoutToStrava(request.auth.userId, existing.id) : skipped,
-      ]);
+      const hevy = existing.hevyWorkoutId
+        ? await crosspostWorkoutToHevy(db, request.auth.userId, existing.id)
+        : { status: "skipped" as const };
       const [row] = await db.select().from(workouts).where(eq(workouts.id, existing.id)).limit(1);
       const [hydrated] = await hydrateWorkouts(db, [row]);
-      return reply.send({ workout: hydrated, hevy, strava });
-    }
-  );
-
-  app.post(
-    "/:id/strava-sync",
-    {
-      preHandler: [app.authenticate(["workouts:write"]), limit("strava", 30, 10)],
-      schema: {
-        tags: ["Workouts"],
-        summary: "Send (or re-send) a completed workout to the user's Strava account",
-        security: [{ bearerAuth: [] }],
-        params: z.object({ id: z.uuid() }),
-      },
-    },
-    async (request, reply) => {
-      const strava = await sendWorkoutToStrava(request.auth.userId, request.params.id, { force: true });
-      if (strava.status === "skipped") {
-        return reply.code(400).send({ error: "strava_skipped", message: strava.reason });
-      }
-      return { strava };
+      return reply.send({ workout: hydrated, hevy });
     }
   );
 

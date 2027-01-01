@@ -22,7 +22,6 @@ import { healthRoutes } from "./routes/health.js";
 import { authRoutes } from "./routes/auth.js";
 import { apiKeysRoutes } from "./routes/api-keys.js";
 import { settingsRoutes } from "./routes/settings.js";
-import { stravaRoutes } from "./routes/strava.js";
 import { exercisesRoutes } from "./routes/exercises.js";
 import { routineFoldersRoutes } from "./routes/routine-folders.js";
 import { routinesRoutes } from "./routes/routines.js";
@@ -165,7 +164,6 @@ export async function buildApp(options?: { logger?: boolean }): Promise<FastifyI
   await app.register(authRoutes, { prefix: "/api/v1/auth" });
   await app.register(apiKeysRoutes, { prefix: "/api/v1/api-keys" });
   await app.register(settingsRoutes, { prefix: "/api/v1/settings" });
-  await app.register(stravaRoutes, { prefix: "/api/v1/settings/strava" });
   await app.register(exercisesRoutes, { prefix: "/api/v1/exercises" });
   await app.register(routineFoldersRoutes, { prefix: "/api/v1/routine-folders" });
   await app.register(routinesRoutes, { prefix: "/api/v1/routines" });

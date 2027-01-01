@@ -54,9 +54,6 @@ const EnvSchema = z.object({
   // Only for servers where you know every user: it gives them access to your network.
   ALLOW_USER_AI_URLS: boolEnv("false"),
   // Can also be entered by an administrator in the app
-  /** The server's own Strava API application; administrators can also enter it in the app. */
-  STRAVA_CLIENT_ID: z.string().default(""),
-  STRAVA_CLIENT_SECRET: z.string().default(""),
   GOOGLE_CLIENT_ID: z.string().default(""),
   GOOGLE_CLIENT_SECRET: z.string().default(""),
 

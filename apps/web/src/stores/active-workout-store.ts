@@ -49,7 +49,6 @@ export interface FinishResult {
   post_id?: string | null;
   post_visibility?: "public" | "friends" | "private" | null;
   hevy?: HevyCrosspostResult;
-  strava?: { status: "synced" | "failed" | "skipped"; error?: string };
   /** Missing without a connection and from a server before 0.58 */
   streak?: WorkoutStreak | null;
   /** Finished without a connection: the server gets it later. */

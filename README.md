@@ -34,7 +34,6 @@ Database migrations and idempotent seeding of **119+ exercises** and staple whol
 - **Analytics:** Estimated 1RM progression (Epley & Brzycki), session tonnage, weekly muscle sets bar & balance radar, consistency heatmap/streaks, and unified calorie-vs-body-weight-vs-strength charts. Hover or tap a muscle on the body map for its own figures.
 - **Plans over several weeks**, a warm-up calculator, a timer for timed sets, alternatives when a machine is taken, and routines shared by link.
 - **Short videos in posts** (up to 30 seconds), cut and cropped in the app. Stored in Postgres; limits: `POST_VIDEO_MAX_MB` and `POST_VIDEO_USER_MB`, 0 turns them off.
-- **Strava:** sends finished workouts to Strava. An administrator enters the keys of a Strava API application under Settings, Strava (or `STRAVA_CLIENT_ID` and `STRAVA_CLIENT_SECRET`).
 - **Breaks:** Set time off with an optional reason and end date. It shows on your profile, can be posted, and keeps your streak.
 
 ## AI-First API & Scoped API Keys

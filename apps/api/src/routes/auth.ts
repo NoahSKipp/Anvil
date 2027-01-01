@@ -23,7 +23,6 @@ import { GOOGLE_ISSUER, googleProfile, signInWithGoogle } from "../services/goog
 import { newAccountIsAdmin } from "../services/admin-rights.js";
 import { handOverExercises } from "../services/custom-exercises.js";
 import { createUser } from "../services/new-user.js";
-import { disconnectStrava } from "../services/strava.js";
 import { clientKey, forget, hit, isOver, limit, tooMany } from "../services/rate-limit.js";
 import { endAllSessions, startSession } from "../services/session.js";
 
@@ -96,7 +95,7 @@ export function resolvePublicBaseUrl(request: FastifyRequest): string {
   return `${request.protocol}://${request.host}`;
 }
 
-export function buildAuthRedirect(platform: "web" | "android", baseOrigin: string, hashParams: URLSearchParams): string {
+function buildAuthRedirect(platform: "web" | "android", baseOrigin: string, hashParams: URLSearchParams): string {
   const frag = hashParams.toString();
   if (platform === "android") {
     return `com.anvil.app://auth/callback#${frag}`;
@@ -940,7 +939,6 @@ export const authRoutes: FastifyPluginAsync = async (fastify) => {
 
       // Order matters: workout/routine rows reference exercises with RESTRICT,
       // so they must go before the user's custom exercises and the user row.
-      await disconnectStrava(user.id);
       await db.transaction(async (tx) => {
         await handOverExercises(tx as unknown as Database, user.id);
         await tx.delete(workouts).where(eq(workouts.userId, user.id));
