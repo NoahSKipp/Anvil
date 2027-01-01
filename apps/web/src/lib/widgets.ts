@@ -55,7 +55,7 @@ export async function syncAndroidWidgets(user: User | null | undefined): Promise
     apiGet<{ workouts: Workout[] }>(
       `/api/v1/workouts?from=${addDays(from, -1)}&to=${addDays(to, 1)}&status=completed&limit=100`
     ),
-    apiGet<{ current_streak_days: number }>(`/api/v1/workouts/analytics/summary?days=30`),
+    apiGet<{ current_streak_days: number; current_streak_weeks?: number; streak_frozen?: boolean }>(`/api/v1/workouts/analytics/summary?days=30`),
     apiGet<{ days: DayNutrition[] }>(`/api/v1/nutrition/logs?from=${todayStr}&to=${todayStr}`),
     rotation
       ? Promise.all([apiGet<{ routines: Routine[] }>("/api/v1/routines"), apiGet<{ workouts: Workout[] }>("/api/v1/workouts?limit=60")]).then(
@@ -106,6 +106,9 @@ export async function syncAndroidWidgets(user: User | null | undefined): Promise
             totalDurationSeconds,
             totalVolumeKg,
             streakDays,
+            // Older servers only count days
+            streakWeeks: analyticsRes.value.current_streak_weeks,
+            streakFrozen: analyticsRes.value.streak_frozen === true,
           },
           week: weekTraining(workoutsRes.value.workouts ?? [], todayStr),
         }

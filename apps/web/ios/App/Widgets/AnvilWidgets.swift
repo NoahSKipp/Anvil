@@ -61,6 +61,13 @@ enum Copy {
         return minutes >= 60 ? "\(minutes / 60)h \(minutes % 60)m" : "\(minutes)m"
     }
 
+    static func streak(_ month: Snapshot.Month) -> String {
+        let one = month.streak == 1
+        if month.streakWeeks == nil { return pick("day streak", one ? "Tag Serie" : "Tage Serie") }
+        if month.streakFrozen == true { return pick(one ? "week, frozen" : "weeks, frozen", one ? "Woche, Pause" : "Wochen, Pause") }
+        return pick("week streak", one ? "Woche Serie" : "Wochen Serie")
+    }
+
     static func volume(_ kg: Double, _ unit: String) -> String {
         let value = unit == "lb" ? kg * 2.20462262 : kg
         return value >= 1000 ? "\((value / 1000).formatted(.number.precision(.fractionLength(1))))k \(unit)" : "\(whole(value)) \(unit)"
@@ -102,6 +109,8 @@ struct AnvilEntry: TimelineEntry {
         guard let month = snapshot.calendar, month.year == now.year, month.month == now.month else {
             var empty = Snapshot.Month()
             empty.streakDays = snapshot.calendar?.streakDays ?? 0
+            empty.streakWeeks = snapshot.calendar?.streakWeeks
+            empty.streakFrozen = snapshot.calendar?.streakFrozen
             return empty
         }
         return month
@@ -124,7 +133,7 @@ struct AnvilEntry: TimelineEntry {
         var s = Snapshot(apiBaseUrl: "sample", authToken: "sample")
         let now = Calendar(identifier: .gregorian).dateComponents([.year, .month], from: Date())
         s.calendar = .init(year: now.year ?? 0, month: now.month ?? 0, workoutDays: [2, 4, 7, 9, 12, 14, 17], workoutCount: 7,
-                           totalDurationSeconds: 25_200, totalVolumeKg: 48_300, streakDays: 3)
+                           totalDurationSeconds: 25_200, totalVolumeKg: 48_300, streakDays: 3, streakWeeks: 3)
         s.nutrition = .init(date: AnvilStore.isoDay.string(from: Date()), dayType: "training", calories: 1640, caloriesTarget: 2600,
                             protein: 118, proteinTarget: 170, carbs: 172, carbsTarget: 280, fat: 48, fatTarget: 80, waterMl: 1500, waterTargetMl: 3000)
         s.week = .init(start: AnvilStore.isoDay.string(from: AnvilStore.monday(of: Date())), seconds: [3300, 0, 2700, 0, 4200, 0, 0], workouts: 3)
@@ -526,7 +535,7 @@ struct WeekView: View {
             Figures(title: Copy.pick("This week", "Diese Woche"), figures: [
                 Figure(value: "\(week.workouts)", label: Copy.workouts(week.workouts)),
                 Figure(value: Copy.duration(week.seconds.reduce(0, +)), label: Copy.pick("duration", "Dauer")),
-                Figure(value: "\(entry.month.streakDays)", label: Copy.pick("day streak", entry.month.streakDays == 1 ? "Tag Serie" : "Tage Serie")),
+                Figure(value: "\(entry.month.streak)", label: Copy.streak(entry.month)),
             ])
             HStack(spacing: 5) {
                 ForEach(0..<7, id: \.self) { i in
@@ -688,7 +697,7 @@ struct QuickActionsView: View {
         let left = entry.day.caloriesTarget - entry.day.calories
         let count = month.workoutCount
         let figures = [
-            Figure(value: "\(month.streakDays)", label: Copy.pick("day streak", month.streakDays == 1 ? "Tag Serie" : "Tage Serie"), size: 24),
+            Figure(value: "\(month.streak)", label: Copy.streak(month), size: 24),
             Figure(value: "\(count)", label: Copy.pick("workout\(count == 1 ? "" : "s") this month", "Workout\(count == 1 ? "" : "s") im Monat"), size: 24),
             Figure(value: Copy.whole(abs(left)), label: left >= 0 ? Copy.pick("kcal left", "kcal übrig") : Copy.pick("kcal over", "kcal drüber"), size: 24),
         ]

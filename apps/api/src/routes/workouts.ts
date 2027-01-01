@@ -28,8 +28,8 @@ import {
   workoutSets,
   workouts,
 } from "../db/schema.js";
-import { workoutStreak } from "../services/year-review.js";
-import { dayStreaks, listBreaks } from "../services/breaks.js";
+import { weekStreaks, workoutStreak } from "../services/year-review.js";
+import { dayStreaks, listBreaks, onBreak } from "../services/breaks.js";
 import { daySpan, localToday, startOfDay, userTimeZone, userToday, workoutDay, zoneForWorkout } from "../services/local-day.js";
 import {
   detectAndSavePersonalRecords,
@@ -647,7 +647,9 @@ export const workoutsRoutes: FastifyPluginAsync = async (fastify) => {
         activeDateSet.add(workoutDay(row));
       }
 
-      const streaks = dayStreaks(activeDateSet, endDate, await listBreaks(request.auth.userId));
+      const breaks = await listBreaks(request.auth.userId);
+      const streaks = dayStreaks(activeDateSet, endDate, breaks);
+      const weekly = weekStreaks([...activeDateSet], endDate, breaks);
 
       const workoutIds = completedWorkouts.map((w) => w.id);
       const muscleSetsMap = new Map<string, number>();
@@ -739,6 +741,7 @@ export const workoutsRoutes: FastifyPluginAsync = async (fastify) => {
         calendarActivity.push({
           date,
           workout_count: dayWorkouts.length,
+          on_break: onBreak(breaks, date),
           volume_kg:
             Math.round(dayWorkouts.reduce((s, w) => s + w.totalVolumeKg, 0) * 100) / 100,
         });
@@ -769,6 +772,9 @@ export const workoutsRoutes: FastifyPluginAsync = async (fastify) => {
             : 0,
         current_streak_days: streaks.current,
         longest_streak_days: streaks.longest,
+        current_streak_weeks: weekly.current,
+        longest_streak_weeks: weekly.longest,
+        streak_frozen: onBreak(breaks, endDate),
         muscle_distribution: muscleDistribution,
         volume_series: completedWorkouts.map((w) => ({
           workout_id: w.id,

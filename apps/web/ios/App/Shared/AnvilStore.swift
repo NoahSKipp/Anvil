@@ -10,6 +10,12 @@ struct Snapshot: Codable {
         var totalDurationSeconds = 0.0
         var totalVolumeKg = 0.0
         var streakDays = 0
+        /// Missing when the server is older and only counts days
+        var streakWeeks: Int?
+        /// On a break, which holds the streak
+        var streakFrozen: Bool?
+
+        var streak: Int { streakWeeks ?? streakDays }
     }
 
     struct Day: Codable {
@@ -140,7 +146,11 @@ enum AnvilStore {
             }
             snapshot.week = week
         }
-        if let streak = summaryBody?["current_streak_days"] { month.streakDays = Int(number(streak)) }
+        if let streak = summaryBody?["current_streak_days"] {
+            month.streakDays = Int(number(streak))
+            month.streakWeeks = (summaryBody?["current_streak_weeks"]).map { Int(number($0)) }
+            month.streakFrozen = summaryBody?["streak_frozen"] as? Bool
+        }
         snapshot.calendar = month
 
         if let day = (logBody?["days"] as? [[String: Any]])?.first {

@@ -18,7 +18,7 @@ class QuickActionsWidgetProvider : AnvilWidgetProvider() {
         val today = LocalDate.now()
         views.setTextViewText(
             R.id.quick_streak_text,
-            if (isDe) "${snap.streakDays} ${if (snap.streakDays == 1) "Tag" else "Tage"} Serie" else "${snap.streakDays} day streak"
+            "${WidgetDataStore.streakCount(snap)} ${WidgetDataStore.streakLabel(snap, isDe)}"
         )
 
         val sameDay = snap.nutDate == today.toString()

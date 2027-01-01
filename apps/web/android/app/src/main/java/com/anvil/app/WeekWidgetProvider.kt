@@ -27,8 +27,8 @@ class WeekWidgetProvider : AnvilWidgetProvider() {
         views.setTextViewText(R.id.week_count_label, WidgetDataStore.workoutsLabel(workouts, isDe))
         views.setTextViewText(R.id.week_time, WidgetDataStore.formatDurationShort(seconds.sum()))
         views.setTextViewText(R.id.week_time_label, if (isDe) "Dauer" else "duration")
-        views.setTextViewText(R.id.week_streak, snap.streakDays.toString())
-        views.setTextViewText(R.id.week_streak_label, if (isDe) (if (snap.streakDays == 1) "Tag Serie" else "Tage Serie") else "day streak")
+        views.setTextViewText(R.id.week_streak, WidgetDataStore.streakCount(snap).toString())
+        views.setTextViewText(R.id.week_streak_label, WidgetDataStore.streakLabel(snap, isDe))
 
         for (i in 0 until 7) {
             val day = DayOfWeek.of(i + 1)

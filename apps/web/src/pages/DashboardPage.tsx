@@ -18,6 +18,7 @@ import {
   Droplets,
   Dumbbell,
   Flame,
+  Snowflake,
   Footprints,
   GripVertical,
   HeartPulse,
@@ -52,6 +53,7 @@ import { HOLD_CLASS, HoldToSort, LIFTED_CLASS, holdListeners } from "../componen
 import { useBackHandler } from "../lib/back-navigation";
 import { burnedOn } from "../lib/burned";
 import { maybeAutoWriteHydration } from "../lib/health-connect";
+import { StreakCard, type StreakNumbers } from "../components/workout/StreakCard";
 import { breakLabel, useMyBreak } from "../lib/breaks";
 import { HEALTH_APP } from "../lib/platform";
 import type {
@@ -84,11 +86,10 @@ import {
   resolveDashboardLayout,
 } from "../components/dashboard/widget-registry";
 
-interface DashboardAnalytics {
+interface DashboardAnalytics extends StreakNumbers {
   total_workouts: number;
   total_volume_kg: number;
-  current_streak_days: number;
-  calendar_activity: Array<{ date: string; workout_count: number; volume_kg: number }>;
+  calendar_activity: Array<{ date: string; workout_count: number; on_break?: boolean; volume_kg: number }>;
   muscle_distribution: Array<{
     muscle_group: string;
     total_sets: number;
@@ -488,17 +489,7 @@ export function DashboardPage({
       case "quick_stats":
         return (
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <Card className="p-4">
-              <div className="flex items-center gap-2 text-xs font-medium text-ink-muted">
-                <Flame className="w-3.5 h-3.5 text-warning" /> Streak
-              </div>
-              <div className="font-stat text-3xl font-semibold text-ink tabular-nums mt-1">
-                {analyticsData?.current_streak_days ?? 0}d
-              </div>
-              <div className="text-xs text-ink-faint mt-0.5">
-                {analyticsData?.total_workouts ?? 0} workouts (7d)
-              </div>
-            </Card>
+            <StreakCard data={analyticsData} title="Streak" note={`${analyticsData?.total_workouts ?? 0} workouts (7d)`} />
             <Card className="p-4">
               <div className="flex items-center gap-2 text-xs font-medium text-ink-muted">
                 <Activity className="w-3.5 h-3.5 text-ink" /> 7d Volume
@@ -523,15 +514,17 @@ export function DashboardPage({
                 {(analyticsData?.calendar_activity ?? []).map((d) => (
                   <div
                     key={d.date}
-                    title={`${d.date}: ${d.workout_count} workout(s)`}
+                    title={`${d.date}: ${d.on_break && d.workout_count === 0 ? "break" : `${d.workout_count} workout(s)`}`}
                     className={cn(
                       "flex-1 h-8 rounded-md border flex items-center justify-center text-xs font-mono",
                       d.workout_count > 0
                         ? "bg-success/25 border-success/40 text-success"
+                        : d.on_break
+                        ? "bg-water/15 border-transparent text-water"
                         : "bg-well border-ink/[0.06] text-ink-faint"
                     )}
                   >
-                    {d.date.slice(8)}
+                    {d.on_break && d.workout_count === 0 ? <Snowflake className="w-3.5 h-3.5" aria-label={`${d.date.slice(8)}, break`} /> : d.date.slice(8)}
                   </div>
                 ))}
               </div>

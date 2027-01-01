@@ -48,6 +48,10 @@ data class WidgetSnapshot(
     val calDurationSeconds: Int,
     val calVolumeKg: Double,
     val streakDays: Int,
+    /** -1 when the server is older and only counts days */
+    val streakWeeks: Int,
+    /** On a break, which holds the streak */
+    val streakFrozen: Boolean,
     val weekStart: String,
     val weekSeconds: List<Int>,
     val weekWorkouts: Int,
@@ -89,6 +93,8 @@ object WidgetDataStore {
     private const val KEY_CAL_DURATION_SEC = "cal_duration_sec"
     private const val KEY_CAL_VOLUME_KG = "cal_volume_kg"
     private const val KEY_STREAK_DAYS = "streak_days"
+    private const val KEY_STREAK_WEEKS = "streak_weeks"
+    private const val KEY_STREAK_FROZEN = "streak_frozen"
 
     private const val KEY_WEEK_START = "week_start"
     private const val KEY_WEEK_SECONDS = "week_seconds"
@@ -141,6 +147,8 @@ object WidgetDataStore {
             calDurationSeconds = prefs.getInt(KEY_CAL_DURATION_SEC, 0),
             calVolumeKg = prefs.getFloat(KEY_CAL_VOLUME_KG, 0f).toDouble(),
             streakDays = prefs.getInt(KEY_STREAK_DAYS, 0),
+            streakWeeks = prefs.getInt(KEY_STREAK_WEEKS, -1),
+            streakFrozen = prefs.getBoolean(KEY_STREAK_FROZEN, false),
             weekStart = prefs.getString(KEY_WEEK_START, "") ?: "",
             weekSeconds = (prefs.getString(KEY_WEEK_SECONDS, "") ?: "").split(",").map { it.toIntOrNull() ?: 0 }.let { s -> List(7) { s.getOrElse(it) { 0 } } },
             weekWorkouts = prefs.getInt(KEY_WEEK_WORKOUTS, 0),
@@ -222,6 +230,8 @@ object WidgetDataStore {
             editor.putInt(KEY_CAL_DURATION_SEC, cal.optInt("totalDurationSeconds", 0))
             editor.putFloat(KEY_CAL_VOLUME_KG, cal.optDouble("totalVolumeKg", 0.0).toFloat())
             editor.putInt(KEY_STREAK_DAYS, cal.optInt("streakDays", 0))
+            editor.putInt(KEY_STREAK_WEEKS, cal.optInt("streakWeeks", -1))
+            editor.putBoolean(KEY_STREAK_FROZEN, cal.optBoolean("streakFrozen", false))
         }
 
         val week = data.optJSONObject("week")
@@ -340,6 +350,8 @@ object WidgetDataStore {
             val analytics = httpGetJson("$base/api/v1/workouts/analytics/summary?days=30", token)
             if (analytics != null && analytics.has("current_streak_days")) {
                 editor.putInt(KEY_STREAK_DAYS, analytics.optInt("current_streak_days", 0))
+                editor.putInt(KEY_STREAK_WEEKS, analytics.optInt("current_streak_weeks", -1))
+                editor.putBoolean(KEY_STREAK_FROZEN, analytics.optBoolean("streak_frozen", false))
                 updatedAny = true
             }
         } catch (_: Exception) {
@@ -439,6 +451,17 @@ object WidgetDataStore {
         } else {
             val nf = NumberFormat.getIntegerInstance(locale)
             "${nf.format(Math.round(value))} $unitLabel"
+        }
+    }
+
+    fun streakCount(snap: WidgetSnapshot): Int = if (snap.streakWeeks >= 0) snap.streakWeeks else snap.streakDays
+
+    fun streakLabel(snap: WidgetSnapshot, isDe: Boolean): String {
+        val one = streakCount(snap) == 1
+        return when {
+            snap.streakWeeks < 0 -> if (isDe) (if (one) "Tag Serie" else "Tage Serie") else "day streak"
+            snap.streakFrozen -> if (isDe) (if (one) "Woche, Pause" else "Wochen, Pause") else (if (one) "week, frozen" else "weeks, frozen")
+            else -> if (isDe) (if (one) "Woche Serie" else "Wochen Serie") else "week streak"
         }
     }
 

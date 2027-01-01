@@ -7,7 +7,7 @@ import { closeDb, getDb } from "../db/client.js";
 import { runMigrations } from "../db/migrate.js";
 import { users } from "../db/schema.js";
 import { dayStreaks } from "../services/breaks.js";
-import { longestWeekStreak } from "../services/year-review.js";
+import { longestWeekStreak, weekStreaks } from "../services/year-review.js";
 
 type Person = { id: string; auth: Record<string, string> };
 let app: FastifyInstance;
@@ -71,6 +71,17 @@ it("hides it with a private profile, and ends it", async () => {
   expect(await seen()).toMatchObject({ break: null, posts: [] });
 });
 
+it("says that the streak is frozen, and on which days", async () => {
+  const at = new Date(Date.now() - 9 * 86_400_000);
+  await call("POST", "/workouts", author, { title: "Before", start_time: at.toISOString(), end_time: at.toISOString(), duration_seconds: 1800, exercises: [{ exercise_slug: "push-up", sets: [{ reps: 10 }] }] });
+  await call("PUT", "/social/break", author, { start_date: day(-6), end_date: day(3) });
+  const summary = (await call("GET", "/workouts/analytics/summary?days=7", author)).json();
+  expect(summary).toMatchObject({ streak_frozen: true, current_streak_weeks: 1, current_streak_days: 0 });
+  expect(summary.calendar_activity.every((d: { on_break: boolean }) => d.on_break)).toBe(true);
+  await call("DELETE", "/social/break", author);
+  expect((await call("GET", "/workouts/analytics/summary?days=7", author)).json().streak_frozen).toBe(false);
+});
+
 it("refuses dates that make no sense", async () => {
   for (const body of [
     { start_date: day(3), end_date: day(1) },
@@ -88,6 +99,19 @@ it("keeps streaks through a break", () => {
   expect(dayStreaks(active, "2026-01-09", [{ startDate: "2026-01-03", endDate: "2026-01-07" }])).toEqual({ current: 3, longest: 3 });
   expect(dayStreaks(active, "2026-02-01", [{ startDate: "2026-01-09", endDate: null }])).toEqual({ current: 1, longest: 2 });
   expect(dayStreaks(new Set(), "2026-02-01", [])).toEqual({ current: 0, longest: 0 });
+
+  // Trained in two weeks, rested a few days, then a break from the 22nd
+  const trained = ["2026-01-06", "2026-01-13", "2026-01-16"];
+  const holiday = [{ startDate: "2026-01-22", endDate: "2026-02-08" }];
+  expect(weekStreaks(trained, "2026-01-20", [])).toEqual({ current: 2, longest: 2 });
+  expect(weekStreaks(trained, "2026-02-05", [])).toEqual({ current: 0, longest: 2 });
+  expect(weekStreaks(trained, "2026-02-05", holiday)).toEqual({ current: 2, longest: 2 });
+  expect(weekStreaks(trained, "2026-02-12", holiday)).toEqual({ current: 2, longest: 2 });
+  expect(weekStreaks(trained, "2026-02-17", holiday)).toEqual({ current: 0, longest: 2 });
+  expect(weekStreaks([...trained, "2026-02-11"], "2026-02-12", holiday)).toEqual({ current: 3, longest: 3 });
+  expect(weekStreaks([], "2026-02-12", holiday)).toEqual({ current: 0, longest: 0 });
+  // A break can't hold what was over before it began
+  expect(weekStreaks(["2026-01-01"], "2026-02-05", holiday)).toEqual({ current: 0, longest: 1 });
   const weeks = ["2026-01-05", "2026-01-26"];
   expect(longestWeekStreak(weeks)).toBe(1);
   expect(longestWeekStreak(weeks, [{ startDate: "2026-01-12", endDate: "2026-01-20" }])).toBe(2);

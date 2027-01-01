@@ -25,7 +25,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Dumbbell,
-  Flame,
   Hexagon as Radar2,
   PersonStanding,
   Scale,
@@ -36,6 +35,7 @@ import { MUSCLE_GROUPS, MUSCLE_GROUP_LABELS, formatWeight, type MuscleGroup } fr
 import { apiGet } from "../lib/api";
 import { useBackHandler } from "../lib/back-navigation";
 import { MuscleDetails, type MuscleDays } from "../components/workout/MuscleDetails";
+import { StreakCard, type StreakNumbers } from "../components/workout/StreakCard";
 import { MuscleMap } from "../components/workout/MuscleMap";
 import { useAuthStore } from "../stores/auth-store";
 import { PlateauList } from "../components/workout/PlateauCard";
@@ -43,13 +43,11 @@ import { YearReviewCard } from "../components/year/YearReview";
 import { RanksCard } from "../components/social/RanksCard";
 import { Badge, Card, PageHeader, SegmentedTabs, SelectNative, cn } from "../components/ui/primitives";
 
-interface WorkoutAnalyticsSummary {
+interface WorkoutAnalyticsSummary extends StreakNumbers {
   total_workouts: number;
   workouts_per_week: number;
   total_volume_kg: number;
   total_sets: number;
-  current_streak_days: number;
-  longest_streak_days: number;
   muscle_distribution: Array<{
     muscle_group: string;
     total_sets: number;
@@ -63,7 +61,7 @@ interface WorkoutAnalyticsSummary {
     volume_kg: number;
     total_sets: number;
   }>;
-  calendar_activity: Array<{ date: string; workout_count: number; volume_kg: number }>;
+  calendar_activity: Array<{ date: string; workout_count: number; on_break?: boolean; volume_kg: number }>;
   performed_exercises: Array<{
     exercise_id: string;
     exercise_name: string;
@@ -560,10 +558,10 @@ export function AnalyticsPage({ onOpenExerciseDetail }: { onOpenExerciseDetail: 
           {(summary?.calendar_activity ?? []).slice(-90).map((d) => (
             <div
               key={d.date}
-              title={`${d.date}: ${d.workout_count} workout(s), ${Math.round(formatWeight(d.volume_kg, unit))} ${unit}`}
+              title={`${d.date}${d.on_break ? " (break)" : ""}: ${d.workout_count} workout(s), ${Math.round(formatWeight(d.volume_kg, unit))} ${unit}`}
               className={cn(
                 "w-4 h-4 rounded-[3px] border",
-                d.workout_count === 0 && "bg-well border-ink/[0.06]",
+                d.workout_count === 0 && (d.on_break ? "bg-water/25 border-transparent" : "bg-well border-ink/[0.06]"),
                 d.workout_count === 1 && "bg-success/50 border-success/60",
                 d.workout_count >= 2 && "bg-success border-success"
               )}
@@ -688,17 +686,11 @@ export function AnalyticsPage({ onOpenExerciseDetail }: { onOpenExerciseDetail: 
           </div>
           <div className="text-xs text-ink-faint mt-0.5">{unit} lifted</div>
         </Card>
-        <Card className="p-4">
-          <div className="flex items-center gap-1.5 text-xs text-ink-muted">
-            <Flame className="w-3.5 h-3.5 text-warning" /> Current Streak
-          </div>
-          <div className="font-stat text-3xl font-semibold text-ink tabular-nums mt-1">
-            {summary?.current_streak_days ?? 0}d
-          </div>
-          <div className="text-xs text-ink-faint mt-0.5">
-            Longest: {summary?.longest_streak_days ?? 0}d
-          </div>
-        </Card>
+        <StreakCard
+          data={summary}
+          title="Current Streak"
+          note={summary?.longest_streak_weeks === undefined ? `Longest: ${summary?.longest_streak_days ?? 0}d` : `Longest: ${summary.longest_streak_weeks} week${summary.longest_streak_weeks === 1 ? "" : "s"}`}
+        />
         <Card className="p-4">
           <div className="flex items-center gap-1.5 text-xs text-ink-muted">
             <Trophy className="w-3.5 h-3.5 text-warning" /> Personal Records

@@ -27,7 +27,7 @@
             android:fontFamily="sans-serif-medium"
             android:textColor="#EDEFEA"
             android:textSize="12.5sp"
-            android:text="4 day streak" />
+            android:text="4 week streak" />
         <TextView
             android:id="@+id/quick_cal_text"
             style="@style/WidgetText"

@@ -85,17 +85,18 @@ const weekday = (isoDate: string) => (((dayNumber(isoDate) + 3) % 7) + 7) % 7;
 /** Counted from one Monday to the next. */
 const weekOf = (isoDate: string) => Math.floor((dayNumber(isoDate) + 3) / 7);
 
+const weekRested = (week: number, breaks: Parameters<typeof onBreak>[0]) => {
+  const monday = new Date((week * 7 - 3) * DAY_MS).toISOString().slice(0, 10);
+  return Array.from({ length: 7 }, (_, i) => addDaysIsoDate(monday, i)).some((d) => onBreak(breaks, d));
+};
+
 /** Runs of calendar weeks (Monday to Sunday) with at least one workout. Weeks with time off are skipped. */
 function weekRuns(dates: string[], breaks: Parameters<typeof onBreak>[0]) {
-  const rested = (week: number) => {
-    const monday = new Date((week * 7 - 3) * DAY_MS).toISOString().slice(0, 10);
-    return Array.from({ length: 7 }, (_, i) => addDaysIsoDate(monday, i)).some((d) => onBreak(breaks, d));
-  };
   const weeks = [...new Set(dates.map(weekOf))].sort((a, b) => a - b);
   const runs = new Map<number, number>();
   weeks.forEach((w, i) => {
     let before = w - 1;
-    while (i > 0 && before > weeks[i - 1] && rested(before)) before--;
+    while (i > 0 && before > weeks[i - 1] && weekRested(before, breaks)) before--;
     runs.set(w, i > 0 && before === weeks[i - 1] ? runs.get(before)! + 1 : 1);
   });
   return runs;
@@ -103,6 +104,16 @@ function weekRuns(dates: string[], breaks: Parameters<typeof onBreak>[0]) {
 
 export const longestWeekStreak = (dates: string[], breaks: Parameters<typeof onBreak>[0] = []) =>
   Math.max(0, ...weekRuns(dates, breaks).values());
+
+/** Weeks in a row with a workout, as of today. This week may still get its first one. */
+export function weekStreaks(dates: string[], today: string, breaks: Parameters<typeof onBreak>[0]) {
+  const runs = weekRuns(dates, breaks);
+  let week = weekOf(today);
+  const first = Math.min(...runs.keys());
+  if (!runs.has(week)) week--;
+  while (week > first && !runs.has(week) && weekRested(week, breaks)) week--;
+  return { current: runs.get(week) ?? 0, longest: Math.max(0, ...runs.values()) };
+}
 
 /** The streak of weeks that a finished workout belongs to. */
 export async function workoutStreak(userId: string, workoutId: string) {

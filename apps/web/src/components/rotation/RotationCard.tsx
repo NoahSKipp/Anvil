@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Settings2 } from "lucide-react";
+import { Settings2, Snowflake } from "lucide-react";
+import { breakLabel, useMyBreak } from "../../lib/breaks";
 import { skipSlot } from "../../lib/rotation";
 import type { Routine } from "../../lib/types";
 import { useActiveWorkoutStore } from "../../stores/active-workout-store";
@@ -22,6 +23,7 @@ export function RotationCard({ className, compact = false }: { className?: strin
   const updatePreferences = useAuthStore((s) => s.updatePreferences);
   const { toast } = useToast();
   const [setupOpen, setSetupOpen] = useState(false);
+  const resting = useMyBreak().data?.break;
 
   const setup = <RotationSetupModal open={setupOpen} onOpenChange={setSetupOpen} routines={routines} current={rotation} />;
 
@@ -96,6 +98,11 @@ export function RotationCard({ className, compact = false }: { className?: strin
         </button>
       </div>
 
+      {resting?.status === "active" && (
+        <div className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-water">
+          <Snowflake className="h-3.5 w-3.5 shrink-0" /> {breakLabel(resting)}
+        </div>
+      )}
       <div className="mt-1 text-lg font-semibold leading-snug text-ink">{title}</div>
       <div className="mt-0.5 text-sm text-ink-faint">{detail}</div>
 

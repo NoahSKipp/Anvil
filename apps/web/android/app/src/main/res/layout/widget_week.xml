@@ -46,7 +46,7 @@
         <TextView
             android:id="@+id/week_streak_label"
             style="@style/WidgetText.Label"
-            android:text="day streak" />
+            android:text="week streak" />
     </LinearLayout>
 
     <LinearLayout
