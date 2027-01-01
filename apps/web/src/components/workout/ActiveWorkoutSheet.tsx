@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Popover from "@radix-ui/react-popover";
@@ -75,7 +75,6 @@ import type { Clip } from "../../lib/video-clip";
 import { useVideoUpload } from "../../lib/video-upload";
 import { ImageCropModal } from "../ui/ImageCropModal";
 import { haptic } from "../../lib/haptics";
-import { isNativeAndroid } from "../../lib/platform";
 import { detectLivePr } from "../../lib/personal-bests";
 import { useBackHandler } from "../../lib/back-navigation";
 import { useScrollLock } from "../../lib/scroll-lock";
@@ -123,9 +122,7 @@ function formatRestLabel(secs: number): string {
   if (secs <= 0) return "Off";
   const m = Math.floor(secs / 60);
   const s = secs % 60;
-  if (m === 0) return `${s}s`;
-  if (s === 0) return `${m}min`;
-  return `${m}min ${s}s`;
+  return `${m}:${String(s).padStart(2, "0")}`;
 }
 
 function getWorkingSetNumber(sets: WorkoutExercise["sets"], idx: number): number {
@@ -421,8 +418,28 @@ function SortableActiveExercise({
   })();
 
   const gridCols = showRpe
-    ? "grid-cols-[34px_minmax(0,1fr)_62px_52px_50px_44px]"
+    ? "!gap-1 grid-cols-[30px_minmax(0,1fr)_56px_44px_48px_42px]"
     : "grid-cols-[36px_minmax(0,1fr)_74px_62px_46px]";
+
+  const columnLabels = (
+      <div
+        className={cn(
+          "grid gap-1.5 text-xs font-semibold text-ink-muted px-1.5 pb-1.5 items-center",
+          gridCols
+        )}
+      >
+        <span className="text-center">Set</span>
+        <span>Last</span>
+        <span className="text-center">{isDistDur ? "km" : isDuration ? "Timer" : load.adds ? `+${unit}` : unit}</span>
+        <span className="text-center">{isDuration || isDistDur ? "sec" : "reps"}</span>
+        {showRpe && <span className="text-center">{rpeMode.toUpperCase()}</span>}
+        <span className="text-center">
+          <Check className="w-3.5 h-3.5 mx-auto" />
+        </span>
+      </div>
+  );
+  // The big card names its own fields, so the labels wait for the first small row
+  const labelsAt = bigSet && liveSetIndex === 0 && !isDistDur ? 1 : 0;
 
   return (
     <div
@@ -435,7 +452,7 @@ function SortableActiveExercise({
       )}
     >
       {/* Exercise header */}
-      <div className="px-3 pt-3 pb-2 space-y-2">
+      <div className="px-3 pt-3 pb-1 space-y-2">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0 flex-1">
             <button
@@ -601,22 +618,25 @@ function SortableActiveExercise({
         {takenOpen && <TakenModal ex={ex} exIndex={exIndex} onSearch={onSwap} onClose={() => setTakenOpen(false)} />}
 
         <RoutineCue exerciseId={ex.exercise_id} />
+      </div>
 
-        {/* Rest timer pill row */}
-        <div className="flex items-center gap-2">
+      <ProgressionChip
+        ex={ex}
+        exIndex={exIndex}
+        unit={unit}
+        load={load}
+        show={showTargets}
+        onOpenDetail={onOpenDetail}
+        before={
           <Popover.Root open={restOpen} onOpenChange={setRestOpen}>
             <Popover.Trigger asChild>
               <button
                 type="button"
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium cursor-pointer transition-colors",
-                  restSecs > 0
-                    ? "bg-ink/10 text-ink hover:bg-ink/15"
-                    : "bg-raised text-ink-muted hover:text-ink"
-                )}
+                className="-ml-1.5 inline-flex h-9 items-center gap-1.5 rounded-lg px-1.5 text-sm text-ink-muted cursor-pointer hover:text-ink"
               >
-                <Timer className="w-3.5 h-3.5" />
-                Rest <span className="font-semibold tabular-nums">{formatRestLabel(restSecs)}</span>
+                <Timer className="w-4 h-4" />
+                <span className="sr-only">Rest</span>
+                <span className="font-semibold tabular-nums">{formatRestLabel(restSecs)}</span>
               </button>
             </Popover.Trigger>
             <Popover.Portal>
@@ -626,7 +646,7 @@ function SortableActiveExercise({
                 className="z-[70] w-60 rounded-xl bg-raised border border-ink/12 p-3 shadow-2xl space-y-2.5"
               >
                 <div className="text-xs font-semibold text-ink-muted">
-                  Auto-Rest Timer
+                  Rest after each set
                 </div>
                 <div className="grid grid-cols-3 gap-1.5">
                   {REST_PRESETS.map((s) => (
@@ -648,44 +668,37 @@ function SortableActiveExercise({
                     </button>
                   ))}
                 </div>
+                {restSecs > 0 && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="w-full"
+                    onClick={() => {
+                      startRestTimer(restSecs, ex.exercise_name);
+                      setRestOpen(false);
+                    }}
+                  >
+                    <Play className="h-3.5 w-3.5 fill-current" /> Start rest now
+                  </Button>
+                )}
               </Popover.Content>
             </Popover.Portal>
           </Popover.Root>
-
-          {restSecs > 0 && (
-            <button
-              type="button"
-              onClick={() => startRestTimer(restSecs, ex.exercise_name)}
-              className="inline-flex items-center gap-1 rounded-full bg-raised hover:bg-raised-hover px-2.5 py-1 text-xs font-medium text-ink-soft cursor-pointer transition-colors"
-              title="Start rest timer now"
-            >
-              <Play className="w-3 h-3 fill-current" />
-              Start
-            </button>
-          )}
-
-          {liveSetIndex !== null && ex.equipment !== "bodyweight" && (
-            <button
-              type="button"
-              onClick={() => setTakenOpen(true)}
-              className="inline-flex items-center gap-1 rounded-full bg-raised hover:bg-raised-hover px-2.5 py-1 text-xs font-medium text-ink-soft cursor-pointer transition-colors"
-            >
-              <Hourglass className="w-3 h-3" />
-              Taken?
-            </button>
-          )}
-
+        }
+        after={
           <button
             type="button"
             onClick={() => setNotesOpen((v) => !v)}
             aria-expanded={notesOpen}
-            className="ml-auto inline-flex items-center gap-1.5 px-2 py-1 text-xs font-medium text-ink-muted hover:text-ink cursor-pointer"
+            aria-label="Notes"
+            title="Notes"
+            className="-mr-1.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-ink-muted hover:text-ink cursor-pointer"
           >
-            <NotebookPen className="w-3.5 h-3.5" />
-            Notes
+            <NotebookPen className="w-4 h-4" />
           </button>
-        </div>
-
+        }
+      />
+      <div className="space-y-2 px-3">
         {/* Shared note: appears on your post, so everyone who can see the workout can read it. */}
         {(notesOpen || ex.notes) && (
           <AutoGrowTextarea
@@ -701,26 +714,8 @@ function SortableActiveExercise({
         <PrivateExerciseNote exerciseId={ex.exercise_id} open={notesOpen} />
       </div>
 
-      <ProgressionChip ex={ex} exIndex={exIndex} unit={unit} load={load} show={showTargets} onOpenDetail={onOpenDetail} />
-
       {/* Sets Table */}
       <div className="px-2 pb-3 pt-1">
-        <div
-          className={cn(
-            "grid gap-1.5 text-xs font-semibold text-ink-muted px-1.5 pb-1.5 items-center",
-            gridCols
-          )}
-        >
-          <span className="text-center">Set</span>
-          <span>Last</span>
-          <span className="text-center">{isDistDur ? "km" : isDuration ? "Timer" : load.adds ? `+${unit}` : unit}</span>
-          <span className="text-center">{isDuration || isDistDur ? "sec" : "reps"}</span>
-          {showRpe && <span className="text-center">{rpeMode.toUpperCase()}</span>}
-          <span className="text-center">
-            <Check className="w-3.5 h-3.5 mx-auto" />
-          </span>
-        </div>
-
         <div className="space-y-1.5">
           {ex.sets.map((set, sIdx) => {
             const before = ex.previous_sets[sIdx];
@@ -804,7 +799,7 @@ function SortableActiveExercise({
             const timing = timingSet !== undefined && timingSet === set.clientId;
             const liveReps = set.reps ?? ghost?.reps ?? null;
             const toBeat = isLive && !isDuration && showTargets ? weightToBeat(bestsData?.rep_records, liveReps) : null;
-            const toBeatText = toBeat && `Best for ${liveReps}+ reps: ${load.adds ? "+" : ""}${load.show(toBeat.weight_kg)} ${unit}`;
+            const toBeatText = toBeat && `Best at ${liveReps}+ reps ${load.adds ? "+" : ""}${load.show(toBeat.weight_kg)} ${unit}`;
 
             if (isLive && bigSet) {
               const ghostWeight = ghost?.weight_kg != null ? load.show(ghost.weight_kg) : null;
@@ -827,8 +822,6 @@ function SortableActiveExercise({
                         <ChevronDown className="w-4 h-4 text-ink-muted" />
                       </button>
                       {typeSheet}
-                      {ghost && <div className="text-sm text-ink-muted tabular-nums">Last time {ghostText}</div>}
-                      {toBeatText && <div className="text-sm text-ink-muted tabular-nums">{toBeatText}</div>}
                     </div>
                     {showRpe && (
                       <label className="flex items-center gap-2 text-xs text-ink-muted">
@@ -841,11 +834,14 @@ function SortableActiveExercise({
                       aria-label="Show this set small"
                       title="Show this set small"
                       onClick={() => onBigSet(false)}
-                      className="-mr-1 flex h-11 w-11 shrink-0 items-center justify-center self-start rounded-lg text-ink-muted hover:text-ink cursor-pointer"
+                      className="-mr-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-ink-faint hover:text-ink cursor-pointer"
                     >
-                      <Minimize2 className="h-4.5 w-4.5" />
+                      <Minimize2 className="h-4 w-4" />
                     </button>
                   </div>
+                  {(ghost || toBeatText) && (
+                    <p className="!mt-0 text-sm text-ink-muted tabular-nums">{[ghost && `Last ${ghostText}`, toBeatText].filter(Boolean).join(" · ")}</p>
+                  )}
                   {isDuration && (
                     <Stepper
                       label="seconds"
@@ -917,8 +913,9 @@ function SortableActiveExercise({
             }
 
             return (
+              <Fragment key={set.clientId ?? sIdx}>
+              {sIdx === labelsAt && columnLabels}
               <SwipeToDelete
-                key={set.clientId ?? sIdx}
                 disabled={ex.sets.length <= 1}
                 onDelete={() => {
                   const removed = ex.sets[sIdx];
@@ -1073,6 +1070,7 @@ function SortableActiveExercise({
               )}
               </div>
               </SwipeToDelete>
+              </Fragment>
             );
           })}
         </div>
@@ -1108,7 +1106,6 @@ export function ActiveWorkoutSheet({
   const {
     workout,
     sheetOpen,
-    syncing,
     wearConnected,
     wearDeviceName,
     liveBpm,
@@ -1493,46 +1490,10 @@ export function ActiveWorkoutSheet({
               </div>
             </div>
 
-            {/* Watch status strip: only when a watch is paired, or in the Android app */}
-            {(wearConnected || isNativeAndroid()) && (
-              <button
-                type="button"
-                onClick={() => setSettingsOpen(true)}
-                className="w-full border-t border-ink/[0.05] bg-surface hover:bg-raised transition-colors cursor-pointer"
-              >
-                <div className="max-w-3xl mx-auto px-4 h-8 flex items-center justify-between text-xs">
-                  <span className="inline-flex items-center gap-1.5 text-ink-muted truncate">
-                    <span
-                      className={cn(
-                        "w-1.5 h-1.5 rounded-full shrink-0",
-                        wearConnected ? "bg-success" : "bg-ink-faint"
-                      )}
-                    />
-                    <Watch className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">
-                      {wearConnected
-                        ? wearDeviceName ?? "Wear OS Connected"
-                        : "Watch disconnected"}
-                    </span>
-                  </span>
-                  {liveBpm ? (
-                    <span className="inline-flex items-center gap-1 font-mono font-semibold text-heart tabular-nums shrink-0">
-                      <Heart className="w-3 h-3 fill-heart text-heart animate-pulse" />
-                      {liveBpm} BPM
-                    </span>
-                  ) : (
-                    <span className="text-xs text-ink-faint shrink-0">
-                      {syncing ? "Syncing…" : "Settings"}
-                    </span>
-                  )}
-                </div>
-              </button>
-            )}
-
             {/* Left-aligned Duration / Volume / Sets + Tappable Mini Muscle Silhouette */}
             <div className="border-t border-ink/[0.06] bg-canvas">
               <div className="max-w-3xl mx-auto px-4 py-2.5 flex items-center justify-between gap-3">
-                <div className="flex items-start gap-5 sm:gap-8 min-w-0 whitespace-nowrap">
+                <div className="flex items-start gap-4 sm:gap-8 min-w-0 whitespace-nowrap">
                   <button type="button" aria-label="Change workout time" onClick={() => setTimeOpen(true)} className="text-left cursor-pointer">
                     <div className="flex items-center gap-1.5 text-xs text-ink-muted font-medium">
                       <span className="w-2 h-2 rounded-full bg-accent" />
@@ -1555,6 +1516,15 @@ export function ActiveWorkoutSheet({
                       {completedSets}
                     </div>
                   </div>
+                  {liveBpm && (
+                    <button type="button" aria-label={`Heart rate ${liveBpm}, watch settings`} onClick={() => setSettingsOpen(true)} className="text-left cursor-pointer">
+                      <div className="flex items-center text-xs font-medium">
+                        &#8203;
+                        <Heart className="h-3.5 w-3.5 fill-heart text-heart animate-pulse" />
+                      </div>
+                      <div className="font-stat text-xl font-semibold text-ink leading-tight">{liveBpm}</div>
+                    </button>
+                  )}
                 </div>
 
                 <button
@@ -1610,7 +1580,7 @@ export function ActiveWorkoutSheet({
               ) : (
                 <>
                   {/* Editable Workout Title & Description */}
-                  <div className="mb-4 space-y-1.5">
+                  <div className="mb-3">
                     <input
                       value={workout.title}
                       onChange={(e) => updateMeta({ title: e.target.value })}
@@ -1620,7 +1590,7 @@ export function ActiveWorkoutSheet({
                     <AutoGrowTextarea
                       value={workout.description ?? ""}
                       onChange={(v) => updateMeta({ description: v })}
-                      placeholder="Workout notes (energy, sleep, pump)..."
+                      placeholder="Add a note"
                       className="bg-transparent text-xs leading-snug text-ink-muted placeholder-ink-faint focus:outline-none focus:ring-1 focus:ring-ink/40 rounded-lg px-1 py-0.5"
                     />
                   </div>

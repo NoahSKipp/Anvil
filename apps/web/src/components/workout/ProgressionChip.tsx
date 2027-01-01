@@ -23,7 +23,7 @@ const ACTION_LABEL: Record<ProgressionSuggestion["action"], string> = {
   deload: "Deload",
 };
 
-/** "Next target" suggestion from the user's own history; one tap fills the open sets. */
+/** One line with rest time, the next target from the person's own history (a tap fills the open sets) and notes. */
 export function ProgressionChip({
   ex,
   exIndex,
@@ -31,6 +31,8 @@ export function ProgressionChip({
   load,
   show,
   onOpenDetail,
+  before,
+  after,
 }: {
   ex: WorkoutExercise;
   exIndex: number;
@@ -39,6 +41,9 @@ export function ProgressionChip({
   /** The target; the plateau line has a switch of its own */
   show: boolean;
   onOpenDetail: () => void;
+  /** Share the line with the target: rest time and notes */
+  before: React.ReactNode;
+  after: React.ReactNode;
 }) {
   const updateSet = useActiveWorkoutStore((s) => s.updateSet);
   const [open, setOpen] = useState(false);
@@ -85,14 +90,24 @@ export function ProgressionChip({
   }, [data, unit, ex.primary_muscle, ex.equipment, routineRange, load.adds, load.start]);
 
   const plateauLine = plateau && (
-    <button type="button" onClick={onOpenDetail} className="-mb-1 flex min-h-9 w-full items-center text-left text-xs text-ink-soft cursor-pointer">
+    <button type="button" onClick={onOpenDetail} className="flex min-h-9 w-full items-center text-left text-xs text-ink-soft cursor-pointer">
       <span>
         No progress for {plateau.weeks} weeks. <span className="font-semibold text-ink underline">See what could help</span>
       </span>
     </button>
   );
 
-  if (!eligible || !suggestion) return plateauLine ? <div className="px-3 pb-1">{plateauLine}</div> : null;
+  if (!eligible || !suggestion) {
+    return (
+      <div className="px-3">
+        <div className="flex items-center justify-between">
+          {before}
+          {after}
+        </div>
+        {plateauLine}
+      </div>
+    );
+  }
 
   const apply = () => {
     ex.sets.forEach((set, i) => {
@@ -105,34 +120,33 @@ export function ProgressionChip({
   const Icon = down ? TrendingDown : suggestion.action === "increase" ? TrendingUp : Sparkles;
 
   return (
-    <div className="px-3 pt-1">
-      <div
-        className={cn(
-          "rounded-xl border px-2.5 py-2",
-          down ? "border-warning/30 bg-warning/10" : "border-ink/40 bg-ink/10"
-        )}
-      >
-        <div className="flex items-center gap-2">
-          <Icon className={cn("w-4 h-4 shrink-0", down ? "text-warning" : "text-ink")} />
-          <button type="button" onClick={apply} className="min-w-0 flex-1 text-left cursor-pointer" title="Tap to fill your open sets">
-            <span className="text-xs uppercase tracking-wide text-ink-muted">{ACTION_LABEL[suggestion.action]}</span>
-            <span className="ml-2 text-sm font-bold text-ink tabular-nums">
-              {load.adds ? `+${load.show(suggestion.weight_kg)}` : suggestion.weight} {unit} × {suggestion.reps}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setOpen((v) => !v)}
-            aria-label="Why this suggestion"
-            className="inline-flex items-center gap-0.5 text-xs text-ink-muted hover:text-ink cursor-pointer"
-          >
-            Why
-            {open ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-          </button>
-        </div>
-        {plateauLine}
+    <div className="px-3">
+      <div className="flex items-center gap-1">
+        {before}
+        <span className="mx-1.5 h-4 w-px shrink-0 bg-ink/15" />
+        <button type="button" onClick={apply} className="inline-flex h-9 min-w-0 items-center gap-1.5 text-left text-sm cursor-pointer" title="Tap to fill your open sets">
+          <Icon className={cn("w-4 h-4 shrink-0", down ? "text-warning" : "text-ink-muted")} />
+          <span className="sr-only">{ACTION_LABEL[suggestion.action]}</span>
+          <span className="truncate font-semibold text-ink tabular-nums">
+            {load.adds ? `+${load.show(suggestion.weight_kg)}` : suggestion.weight} {unit} × {suggestion.reps}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          aria-label="Why this suggestion"
+          className="flex h-9 w-9 shrink-0 items-center justify-center text-ink-muted hover:text-ink cursor-pointer"
+        >
+          {open ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+        </button>
+        <span className="flex-1" />
+        {after}
+      </div>
+      {plateauLine}
         {open && (
-          <div className="mt-2 space-y-1.5 text-xs text-ink-soft">
+          <div className="mb-2 space-y-1.5 rounded-lg bg-well p-3 text-xs text-ink-soft">
+            <p className="text-sm font-semibold text-ink">{ACTION_LABEL[suggestion.action]}. Tap the target to fill your open sets.</p>
             {suggestion.reasons.map((r, i) => (
               <p key={i}>{r}</p>
             ))}
@@ -143,7 +157,6 @@ export function ProgressionChip({
             </p>
           </div>
         )}
-      </div>
     </div>
   );
 }
