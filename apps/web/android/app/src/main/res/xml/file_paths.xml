@@ -3,5 +3,6 @@
     <external-path name="my_images" path="." />
     <cache-path name="my_cache_images" path="." />
     <cache-path name="apk_updates" path="updates/" />
+    <files-path name="sounds" path="sounds/" />
     <external-files-path name="my_downloads" path="Download/" />
 </paths>

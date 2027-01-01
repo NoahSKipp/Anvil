@@ -32,6 +32,8 @@ import { AppShell, type NavTab } from "./components/layout/AppShell";
 import { YearReviewStory, openYearReview } from "./components/year/YearReview";
 import { NotificationsModal, useUnreadNotifications } from "./components/notifications/NotificationsModal";
 import { startPhoneNotifications } from "./lib/social-notifications";
+import { initRestAlert } from "./lib/rest-alert";
+import { initPhoneRestSound } from "./lib/rest-sound";
 import { initWorkoutNotification } from "./lib/workout-notification";
 import { QuickActionSheet, type QuickActionType } from "./components/layout/QuickActionSheet";
 import { Button, Input, Label, Modal, ToastProvider, cn, useToast } from "./components/ui/primitives";
@@ -404,12 +406,12 @@ function AnvilApp() {
     };
   }, [user, navigateTab, openSheet, startWorkout, hydrateActiveWorkout, logQuickWater, qc, toast]);
 
-  useEffect(() => {
-    if (!user) return;
-    return initWorkoutNotification();
-  }, [user]);
-
   const userId = user?.id;
+  useEffect(() => {
+    if (!userId) return;
+    const stops = [initWorkoutNotification(), initRestAlert(), initPhoneRestSound()];
+    return () => stops.forEach((stop) => stop());
+  }, [userId]);
   useOfflineSync(qc, userId);
   useEffect(() => {
     if (userId && modeFlagsNow.workouts) startPhoneNotifications();

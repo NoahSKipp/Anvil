@@ -1,37 +1,27 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { formatDuration } from "@anvil/shared";
 import { useActiveWorkoutStore } from "../../stores/active-workout-store";
 import { useAuthStore } from "../../stores/auth-store";
 import { loadView, useExerciseLoads } from "../../lib/exercise-load";
 import { findCurrentSet } from "../../lib/current-set";
-import { playRestCompleteAlert } from "../../lib/audio";
 import { Button } from "../ui/primitives";
 
 export function RestTimerBar() {
   const { workout, restTimer, adjustRestTimer, clearRestTimer } = useActiveWorkoutStore();
-  const soundEnabled = useAuthStore((s) => s.user?.rest_timer_sound ?? true);
   const unit = useAuthStore((s) => s.user?.weight_unit ?? "kg");
   const [remaining, setRemaining] = useState(0);
-  const alertedForRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!restTimer) {
       setRemaining(0);
       return;
     }
-    const tick = () => {
-      const rem = Math.max(0, Math.ceil((restTimer.endsAt - Date.now()) / 1000));
-      setRemaining(rem);
-      if (rem === 0 && alertedForRef.current !== restTimer.endsAt) {
-        alertedForRef.current = restTimer.endsAt;
-        playRestCompleteAlert(soundEnabled);
-        setTimeout(() => clearRestTimer(), 800);
-      }
-    };
+    // lib/rest-alert.ts rings and ends the timer
+    const tick = () => setRemaining(Math.max(0, Math.ceil((restTimer.endsAt - Date.now()) / 1000)));
     tick();
     const id = setInterval(tick, 250);
     return () => clearInterval(id);
-  }, [restTimer, soundEnabled, clearRestTimer]);
+  }, [restTimer]);
 
   const loads = useExerciseLoads();
 

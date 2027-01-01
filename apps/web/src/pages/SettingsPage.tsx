@@ -63,6 +63,7 @@ import {
 import { HevyImportExportCard } from "../components/settings/HevyImportExportCard";
 import { HevyCrosspostCard } from "../components/settings/HevyCrosspostCard";
 import { HealthConnectCard } from "../components/settings/HealthConnectCard";
+import { RestSoundPicker } from "../components/workout/RestSoundPicker";
 import { WearOsCard } from "../components/settings/WearOsCard";
 import { BreakCard } from "../components/settings/BreakCard";
 import { breakDay, useMyBreak } from "../lib/breaks";
@@ -912,23 +913,26 @@ export function SettingsPage({
               </form>
             </div>
 
-            <div className="p-5 flex items-center justify-between gap-4">
-              <div className="min-w-0">
-                <div className="text-sm font-semibold text-ink">Rest Timer Sound</div>
-                <p className="text-xs text-ink-muted mt-0.5">
-                  Play an audio chime when your rest timer reaches zero.
-                </p>
+            <div className="p-5">
+              <div className="flex items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold text-ink">Rest Timer Sound</div>
+                  <p className="text-xs text-ink-muted mt-0.5">
+                    Play a sound when your rest timer reaches zero.
+                  </p>
+                </div>
+                <Toggle
+                  checked={user?.rest_timer_sound ?? true}
+                  onChange={(checked) =>
+                    void patchPreference(
+                      { rest_timer_sound: checked },
+                      checked ? "Rest timer sound on" : "Rest timer sound off"
+                    )
+                  }
+                  ariaLabel="Rest timer sound"
+                />
               </div>
-              <Toggle
-                checked={user?.rest_timer_sound ?? true}
-                onChange={(checked) =>
-                  void patchPreference(
-                    { rest_timer_sound: checked },
-                    checked ? "Rest timer chime enabled" : "Rest timer chime muted"
-                  )
-                }
-                ariaLabel="Rest timer sound"
-              />
+              {(user?.rest_timer_sound ?? true) && <RestSoundPicker className="mt-2" />}
             </div>
           </Card>
         );

@@ -104,9 +104,19 @@ enum WorkoutActivity {
         let alert = UNMutableNotificationContent()
         alert.title = "Rest over"
         alert.body = "\(state.exercise) · \(state.detail)"
-        alert.sound = .default
+        alert.sound = RestSound.current
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: end.timeIntervalSinceNow, repeats: false)
         try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: restNotification, content: alert, trigger: trigger))
+    }
+}
+
+/// The sound for the end of a rest, as chosen in the app.
+enum RestSound {
+    static let key = "rest_sound"
+
+    static var current: UNNotificationSound? {
+        guard let name = AnvilStore.defaults.string(forKey: key) else { return .default }
+        return name.isEmpty ? nil : UNNotificationSound(named: UNNotificationSoundName(name))
     }
 }
 

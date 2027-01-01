@@ -106,6 +106,7 @@ import { loadView, useExerciseLoads } from "../../lib/exercise-load";
 import { findCurrentSet } from "../../lib/current-set";
 import { PlateCalculatorModal } from "./PlateCalculatorModal";
 import { PrCelebrationHost, usePrCelebration } from "./PrCelebration";
+import { RestSoundPicker } from "./RestSoundPicker";
 import { RestTimerBar } from "./RestTimerBar";
 
 const REST_PRESETS = [0, 30, 60, 90, 120, 150, 180, 240, 300];
@@ -1787,23 +1788,26 @@ export function ActiveWorkoutSheet({
           </div>
 
           {/* Sounds */}
-          <div className="px-4 py-4 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-raised flex items-center justify-center shrink-0 text-ink-muted">
-                <Volume2 className="w-4.5 h-4.5" />
-              </div>
-              <div className="min-w-0">
-                <div className="text-sm font-medium text-ink">Sounds</div>
-                <div className="text-xs text-ink-muted">
-                  Play audio alert when rest timer finishes
+          <div className="px-4 py-4">
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-raised flex items-center justify-center shrink-0 text-ink-muted">
+                  <Volume2 className="w-4.5 h-4.5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm font-medium text-ink">Sounds</div>
+                  <div className="text-xs text-ink-muted">
+                    Play audio alert when rest timer finishes
+                  </div>
                 </div>
               </div>
+              <Toggle
+                checked={soundEnabled}
+                onChange={(next) => void handleToggleSound(next)}
+                ariaLabel="Toggle workout sounds"
+              />
             </div>
-            <Toggle
-              checked={soundEnabled}
-              onChange={(next) => void handleToggleSound(next)}
-              ariaLabel="Toggle workout sounds"
-            />
+            {soundEnabled && <RestSoundPicker className="mt-1 pl-12" />}
           </div>
 
           {/* Default Rest Timer */}

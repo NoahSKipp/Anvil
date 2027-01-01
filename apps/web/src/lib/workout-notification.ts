@@ -16,7 +16,9 @@ interface WorkoutNotificationPlugin {
     restTotalSeconds: number;
     imageUrl: string;
     workoutStartedAt: number;
-  }): Promise<void>;
+  }): Promise<{ alerts?: boolean } | void>;
+  setRestSound(opts: { id: string; data: string }): Promise<void>;
+  pickPhoneSound(): Promise<{ name?: string; data?: string }>;
   cancel(): Promise<void>;
   drain(): Promise<{ actions: string[] }>;
   ensurePermission(): Promise<{ granted: boolean }>;
@@ -24,6 +26,12 @@ interface WorkoutNotificationPlugin {
 }
 
 const Native = registerPlugin<WorkoutNotificationPlugin>("WorkoutNotification");
+export { Native as WorkoutNotification };
+
+/** False once the phone said that notifications are off, so that the app has to ring itself. */
+let alerts = true;
+export const phoneAlerts = () => isNativeApp() && alerts;
+
 const ASKED_KEY = "anvil_notif_perm_asked";
 
 function describe(state: ReturnType<typeof useActiveWorkoutStore.getState>) {
@@ -101,7 +109,7 @@ export function initWorkoutNotification(): () => void {
       }
     }
     try {
-      await Native.show({
+      const shown = await Native.show({
         workoutTitle: d.title,
         exercise: d.exercise,
         detail: d.detail,
@@ -110,6 +118,7 @@ export function initWorkoutNotification(): () => void {
         restEndsAt: rt?.endsAt ?? 0,
         restTotalSeconds: rt?.totalSeconds ?? 0,
       });
+      alerts = shown?.alerts !== false;
     } catch {
       // notifications unavailable
     }

@@ -9,11 +9,15 @@ import android.content.Intent
 import android.os.Build
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.AudioAttributes
+import android.net.Uri
 import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.FileProvider
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -26,6 +30,13 @@ object WorkoutNotifier {
     private const val PREFS = "anvil_workout_notif"
     private const val KEY_STATE = "state"
     private const val KEY_PENDING = "pending"
+    private const val KEY_SOUND = "rest_sound"
+    private const val SILENT = "silent"
+    private val SOUND_ID = Regex("[a-z0-9-]{1,40}")
+
+    /** While the app is on screen it rings itself, in time with its own timer. */
+    @Volatile var appVisible = false
+
     const val CHANNEL_LIVE = "anvil_workout_live"
     const val CHANNEL_DONE = "anvil_rest_done"
     const val NOTIF_ID = 4201
@@ -146,11 +157,62 @@ object WorkoutNotifier {
         live.description = "Current set and rest timer while a workout is running"
         live.setShowBadge(false)
         nm.createNotificationChannel(live)
-        val done = NotificationChannel(CHANNEL_DONE, "Rest timer finished", NotificationManager.IMPORTANCE_HIGH)
+        ensureDoneChannel(ctx, nm)
+    }
+
+    private fun soundFile(ctx: Context, id: String) = File(File(ctx.filesDir, "sounds"), "$id.wav")
+
+    private fun sound(ctx: Context): String =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_SOUND, "") ?: ""
+
+    /** Android never lets a channel change its sound, so every sound has a channel of its own. */
+    private fun doneChannel(ctx: Context): String = sound(ctx).let { if (it.isEmpty()) CHANNEL_DONE else "${CHANNEL_DONE}_$it" }
+
+    private fun ensureDoneChannel(ctx: Context, nm: NotificationManager) {
+        val id = doneChannel(ctx)
+        val sound = sound(ctx)
+        var uri: Uri? = null
+        val file = soundFile(ctx, sound)
+        if (sound.isNotEmpty() && sound != SILENT && file.exists()) {
+            uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
+            // The system plays it, not the app. This permission is gone after a restart of the phone.
+            try {
+                ctx.grantUriPermission("com.android.systemui", uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: Exception) {
+                // then the phone only vibrates
+            }
+        }
+        if (nm.getNotificationChannel(id) != null) return
+        val old = nm.notificationChannels.filter { it.id.startsWith(CHANNEL_DONE) }
+        // Somebody who turned these alerts down or off in the phone's settings keeps it that way
+        val done = NotificationChannel(id, "Rest timer finished", old.firstOrNull()?.importance ?: NotificationManager.IMPORTANCE_HIGH)
         done.description = "Alerts you when your rest is over"
         done.enableVibration(true)
         done.vibrationPattern = longArrayOf(0, 180, 90, 180)
+        if (sound == SILENT) {
+            done.setSound(null, null)
+        } else if (uri != null) {
+            done.setSound(
+                uri,
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build(),
+            )
+        }
         nm.createNotificationChannel(done)
+        old.forEach { nm.deleteNotificationChannel(it.id) }
+    }
+
+    /** Keeps the sound for the end of a rest: a WAV file, or none at all when [id] is "silent". */
+    fun setRestSound(ctx: Context, id: String, wav: ByteArray) {
+        require(SOUND_ID.matches(id)) { "Unknown sound" }
+        val file = soundFile(ctx, id)
+        file.parentFile?.mkdirs()
+        if (id != SILENT) file.writeBytes(wav)
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_SOUND, id).apply()
+        ensureChannels(ctx)
+        file.parentFile?.listFiles()?.filter { it != file }?.forEach { it.delete() }
     }
 
     private fun broadcast(ctx: Context, action: String, req: Int): PendingIntent {
@@ -250,7 +312,7 @@ object WorkoutNotifier {
         val cleared = s.copy(restEndsAt = 0L, restTotalSeconds = 0)
         show(ctx, cleared)
         ensureChannels(ctx)
-        val n = NotificationCompat.Builder(ctx, CHANNEL_DONE)
+        val n = NotificationCompat.Builder(ctx, doneChannel(ctx))
             .setSmallIcon(R.drawable.ic_stat_anvil)
             .setColor(ACCENT)
             .setContentTitle("Rest over")
@@ -258,8 +320,10 @@ object WorkoutNotifier {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setAutoCancel(true)
-            .setTimeoutAfter(8000)
+            // Long enough for the longest sound, which stops with the notification
+            .setTimeoutAfter(12_000)
             .setVibrate(longArrayOf(0, 180, 90, 180))
+            .setSilent(appVisible)
             .setContentIntent(openApp(ctx))
             .build()
         try {
