@@ -15,6 +15,7 @@ const slugify = (name: string) =>
 /** RepDB exercise id for one of our exercises, from its slug or (for custom/imported ones) its name. */
 export function exerciseArtFolder(ex: { slug?: string | null; name: string }): string | null {
   if (ex.slug && SLUGS[ex.slug]) return SLUGS[ex.slug];
+  if (ex.slug && FRAMES[ex.slug]) return ex.slug;
   const n = slugify(ex.name);
   if (SLUGS[n]) return SLUGS[n];
   return FRAMES[n] ? n : null;

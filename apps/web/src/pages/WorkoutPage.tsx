@@ -85,6 +85,7 @@ import {
   cn,
   useToast,
 } from "../components/ui/primitives";
+import { PlanFinder } from "../components/workout/PlanFinder";
 import { RoutineBuilderModal } from "../components/workout/RoutineBuilderModal";
 import { HevyRoutineImportModal } from "../components/workout/HevyRoutineImportModal";
 import { ExerciseThumbnail } from "../components/workout/ExerciseMedia";
@@ -134,6 +135,7 @@ export function WorkoutPage({
 
   const [builderOpen, setBuilderOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [planOpen, setPlanOpen] = useState(false);
   const [editingRoutine, setEditingRoutine] = useState<Routine | null>(null);
   const [defaultFolderId, setDefaultFolderId] = useState<string | null>(null);
 
@@ -529,6 +531,18 @@ export function WorkoutPage({
             </div>
           </div>
 
+          <button
+            type="button"
+            onClick={() => setPlanOpen(true)}
+            className="flex w-full items-center justify-between gap-3 rounded-xl bg-surface hover:bg-raised px-4 py-3 text-left cursor-pointer transition-colors"
+          >
+            <span className="min-w-0">
+              <span className="block font-display text-xl font-bold leading-tight text-ink">Find a plan</span>
+              <span className="block text-sm text-ink-muted">Made for your days and your equipment</span>
+            </span>
+            <ChevronRight className="w-5 h-5 shrink-0 text-ink-muted" />
+          </button>
+
           {/* 2-column action buttons */}
           <div className="grid grid-cols-2 gap-2.5">
             <button
@@ -557,7 +571,7 @@ export function WorkoutPage({
             <EmptyState
               icon={<Dumbbell className="w-6 h-6" />}
               title="No routines yet"
-              description="Tap New Routine or Import above to add structured routines with supersets and rest timers."
+              description="Find a plan above to start with a ready-made week, or build your own routine."
             />
           ) : (
             <DndContext
@@ -1151,6 +1165,7 @@ export function WorkoutPage({
         onSaved={() => queryClient.invalidateQueries({ queryKey: ["routines"] })}
       />
 
+      <PlanFinder open={planOpen} onOpenChange={setPlanOpen} />
       <HevyRoutineImportModal
         open={importOpen}
         onOpenChange={setImportOpen}
