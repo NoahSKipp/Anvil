@@ -543,7 +543,6 @@ export function DashboardPage({
             </div>
             {routines.length === 0 ? (
               <div className="space-y-2">
-                <p className="text-sm text-ink-faint">No routines yet. Create one in Workout, or just start training.</p>
                 <Button size="sm" variant="secondary" onClick={() => void begin({ title: "Quick Workout" })}>
                   Start empty workout
                 </Button>

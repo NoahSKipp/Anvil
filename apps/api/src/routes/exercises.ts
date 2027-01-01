@@ -13,16 +13,20 @@ import {
 } from "@anvil/shared";
 import { getDb, type Database } from "../db/client.js";
 import { workoutDay } from "../services/local-day.js";
+import { getBlockedPeerIds } from "../services/moderation.js";
 import { calcSetMetrics, recalculatePersonalRecordsForExercises } from "../services/pr-engine.js";
 import {
   exercises,
+  friendships,
   personalRecords,
   routineExercises,
   routineSets,
   routines,
   userExerciseLoads,
   userExerciseNotes,
+  users,
   workoutExercises,
+  workoutPosts,
   workoutSets,
   workouts,
 } from "../db/schema.js";
@@ -693,6 +697,88 @@ export const exercisesRoutes: FastifyPluginAsync = async (fastify) => {
         exercise: serializeExercise(ex),
         sessions,
         progression,
+      });
+    }
+  );
+
+  app.get(
+    "/:id/leaderboard",
+    {
+      preHandler: [app.authenticate([], { jwtOnly: true })],
+      schema: {
+        tags: ["Exercises"],
+        summary: "Your best set for an exercise next to those of the people you follow",
+        security: [{ bearerAuth: [] }],
+        params: z.object({ id: z.uuid() }),
+        querystring: z.object({ by: z.enum(["weight", "one_rm", "reps", "duration", "distance"]).default("weight") }),
+      },
+    },
+    async (request, reply) => {
+      const db = getDb();
+      const me = request.auth.userId;
+      const [ex] = await db
+        .select({ id: exercises.id })
+        .from(exercises)
+        .where(and(eq(exercises.id, request.params.id), or(isNull(exercises.userId), eq(exercises.userId, me))))
+        .limit(1);
+      if (!ex) {
+        return reply.code(404).send({ error: "not_found", message: "Exercise not found." });
+      }
+
+      const following = await db
+        .select({ id: friendships.addresseeId })
+        .from(friendships)
+        .where(and(eq(friendships.status, "accepted"), eq(friendships.requesterId, me)));
+      const hidden = new Set(await getBlockedPeerIds(me));
+      const people = [me, ...following.map((f) => f.id).filter((id) => !hidden.has(id))];
+
+      const column = {
+        weight: workoutSets.weightKg,
+        one_rm: workoutSets.estimated1rmKg,
+        reps: workoutSets.reps,
+        duration: workoutSets.durationSeconds,
+        distance: workoutSets.distanceKm,
+      }[request.query.by];
+      const best = await db
+        .selectDistinctOn([workouts.userId], {
+          id: users.id,
+          displayName: users.displayName,
+          username: users.username,
+          avatarUrl: users.avatarUrl,
+          value: sql<number>`${column}::float8`,
+          weightKg: workoutSets.weightKg,
+          reps: workoutSets.reps,
+        })
+        .from(workoutSets)
+        .innerJoin(workoutExercises, eq(workoutSets.workoutExerciseId, workoutExercises.id))
+        .innerJoin(workouts, eq(workoutExercises.workoutId, workouts.id))
+        .innerJoin(users, eq(workouts.userId, users.id))
+        .leftJoin(workoutPosts, eq(workoutPosts.workoutId, workouts.id))
+        .where(
+          and(
+            inArray(workouts.userId, people),
+            eq(workouts.status, "completed"),
+            eq(workoutExercises.exerciseId, ex.id),
+            eq(workoutSets.isCompleted, true),
+            ne(workoutSets.setType, "warmup"),
+            sql`${column} > 0`,
+            // What someone keeps to themselves does not count here either
+            or(eq(workouts.userId, me), isNull(workoutPosts.id), ne(workoutPosts.visibility, "private"))
+          )
+        )
+        .orderBy(workouts.userId, desc(column), desc(workoutSets.reps));
+
+      best.sort((a, b) => b.value - a.value || (b.reps ?? 0) - (a.reps ?? 0) || a.displayName.localeCompare(b.displayName));
+      return reply.send({
+        entries: best.map((b) => ({
+          // Equal values share a place
+          rank: best.findIndex((o) => o.value === b.value) + 1,
+          is_me: b.id === me,
+          user: { id: b.id, display_name: b.displayName, username: b.username, avatar_url: b.avatarUrl },
+          value: b.value,
+          weight_kg: b.weightKg,
+          reps: b.reps,
+        })),
       });
     }
   );

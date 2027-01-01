@@ -200,6 +200,42 @@ export function MiniMuscleSilhouette({
   );
 }
 
+const PAPER = "#adbec8";
+
+/** Front and back with the muscles an exercise trains; the main one in full colour. */
+export function ExerciseMuscles({
+  primaryMuscle,
+  secondaryMuscles = [],
+  onPaper = false,
+  className,
+}: {
+  primaryMuscle: MuscleGroup;
+  secondaryMuscles?: MuscleGroup[];
+  /** On the light ground of the exercise pictures */
+  onPaper?: boolean;
+  className?: string;
+}) {
+  const shades = useAccentShades();
+  const data = useMemo(() => {
+    const neutral = onPaper ? PAPER : "color-mix(in srgb, var(--color-ink) 26%, var(--color-canvas))";
+    return buildBodyData({
+      primaryMuscle,
+      secondaryMuscles,
+      shades: { ...shades, dark: `color-mix(in srgb, ${shades.accent} 45%, ${neutral})` },
+      neutral,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [primaryMuscle, secondaryMuscles.join(), onPaper, shades.accent]);
+  const names = [primaryMuscle, ...secondaryMuscles.filter((m) => m !== primaryMuscle)].map((m) => MUSCLE_GROUP_LABELS[m]).join(", ");
+  return (
+    <div role="img" aria-label={`Trains ${names}`} title={names} className={cn("pointer-events-none flex select-none [&_svg]:h-full [&_svg]:w-auto", className)}>
+      {(["front", "back"] as const).map((side) => (
+        <Body key={side} data={data} side={side} gender="male" scale={0.3} border="none" defaultFill={onPaper ? PAPER : "var(--color-raised)"} hiddenParts={HIDDEN_PARTS} />
+      ))}
+    </div>
+  );
+}
+
 export function MuscleMap({
   primaryMuscle,
   secondaryMuscles = [],

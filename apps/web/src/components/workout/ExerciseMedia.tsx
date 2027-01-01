@@ -3,7 +3,7 @@ import { Dumbbell, Loader2, Pause, Play } from "lucide-react";
 import { type MuscleGroup } from "@anvil/shared";
 import { resolveExerciseMedia } from "../../lib/exercise-media";
 import { cn } from "../ui/primitives";
-import { MuscleMap } from "./MuscleMap";
+import { ExerciseMuscles, MuscleMap } from "./MuscleMap";
 import { ExerciseArt, ExerciseArtThumb, hasExerciseArt } from "./ExerciseArt";
 
 export function getExerciseInitials(name: string): string {
@@ -166,8 +166,17 @@ export function ExerciseDemoPlayer({
     setPlaying((p) => !p);
   };
 
+  const muscles = (
+    <ExerciseMuscles
+      onPaper
+      primaryMuscle={primaryMuscle}
+      secondaryMuscles={secondaryMuscles}
+      className="absolute bottom-3 right-3 top-3 w-[22%] flex-col items-center justify-center gap-2 [&_svg]:!h-[calc(50%-4px)]"
+    />
+  );
+
   if (usable.length === 0 && hasExerciseArt({ slug, name })) {
-    return <ExerciseArt exercise={{ slug, name }} />;
+    return <ExerciseArt exercise={{ slug, name }} aside={muscles} />;
   }
 
   if (usable.length === 0) {
@@ -181,7 +190,8 @@ export function ExerciseDemoPlayer({
 
   return (
     <div className="relative rounded-2xl overflow-hidden bg-ink border border-ink/[0.08] shadow-sm">
-      <div className="relative aspect-[4/3] max-h-72 w-full flex items-center justify-center bg-ink">
+      <div className="relative aspect-[4/3] max-h-72 w-full bg-ink pr-[22%]">
+        {muscles}
         {!loaded && (
           <div className="absolute inset-0 flex items-center justify-center bg-ink">
             <Loader2 className="w-6 h-6 text-ink animate-spin" />
@@ -249,7 +259,7 @@ export function ExerciseDemoPlayer({
             type="button"
             onClick={handleTogglePlay}
             aria-label={playing ? "Pause demonstration" : "Play demonstration"}
-            className="absolute top-3 right-3 w-9 h-9 rounded-full bg-black/35 hover:bg-black/50 backdrop-blur-sm text-white flex items-center justify-center transition-colors cursor-pointer shadow"
+            className="absolute bottom-9 right-[25%] w-9 h-9 rounded-full bg-black/35 hover:bg-black/50 backdrop-blur-sm text-white flex items-center justify-center transition-colors cursor-pointer shadow"
           >
             {playing ? (
               <Pause className="w-4 h-4 fill-ink" />
@@ -272,8 +282,8 @@ export function ExerciseDemoPlayer({
         )}
 
         {/* Multi-frame Start / Peak switcher pills */}
-        {isMultiFrame && (
-          <div className="absolute bottom-2.5 right-3 flex items-center gap-1">
+        {isMultiFrame && !playing && (
+          <div className="absolute left-3 top-3 flex items-center gap-1">
             {usable.map((_, idx) => (
               <button
                 key={idx}

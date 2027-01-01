@@ -105,7 +105,7 @@ import { ExercisePickerModal } from "./ExercisePickerModal";
 import { ExerciseThumbnail } from "./ExerciseMedia";
 import { HeartRateTimelineChart } from "./HeartRateTimelineChart";
 import { ProgressionChip } from "./ProgressionChip";
-import { MiniMuscleSilhouette, MuscleMap } from "./MuscleMap";
+import { ExerciseMuscles, MiniMuscleSilhouette, MuscleMap } from "./MuscleMap";
 import { StartingWeightModal } from "./StartingWeightModal";
 import { loadView, useExerciseLoads } from "../../lib/exercise-load";
 import { findCurrentSet } from "../../lib/current-set";
@@ -682,6 +682,7 @@ function SortableActiveExercise({
           <NotebookPen className="w-4 h-4" />
           Note
         </button>
+        <ExerciseMuscles primaryMuscle={ex.primary_muscle} secondaryMuscles={ex.secondary_muscles ?? []} className="ml-auto h-10 items-center gap-0.5" />
       </div>
 
       <ProgressionChip ex={ex} exIndex={exIndex} unit={unit} load={load} show={showTargets} onOpenDetail={onOpenDetail} />

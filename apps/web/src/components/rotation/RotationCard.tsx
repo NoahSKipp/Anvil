@@ -34,7 +34,6 @@ export function RotationCard({ className, compact = false }: { className?: strin
       <Card className={cn("p-4", className)}>
         <div className="text-xs text-ink-muted">Next up</div>
         <div className="mt-1 text-base font-semibold text-ink">Plan your training week</div>
-        <p className="mt-0.5 text-sm text-ink-faint">Pick routines or a folder and add rest days. This card then shows what is next.</p>
         <Button size="sm" variant="secondary" className="mt-3" onClick={() => setSetupOpen(true)}>
           Set up rotation
         </Button>

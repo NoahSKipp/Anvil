@@ -390,12 +390,12 @@ export function NutritionPage({
 
   const SECTION_BODY = (
         <Card className="p-4 flex flex-col justify-between gap-3">
-          <div className="flex items-start justify-between">
+          <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Scale className="w-4 h-4 text-success" />
-              <span className="text-sm font-semibold text-ink">Body Weight & Measurements</span>
+              <Scale className="w-4 h-4 shrink-0 text-success" />
+              <span className="text-sm font-semibold text-ink">Body</span>
             </div>
-            <div className="flex gap-1.5">
+            <div className="flex shrink-0 gap-1.5">
               <Button size="sm" variant="secondary" onClick={() => setPhotosOpen(true)}>
                 <Camera className="w-3.5 h-3.5" /> Photos
               </Button>
@@ -426,11 +426,7 @@ export function NutritionPage({
                 </span>
               )}
             </div>
-          ) : (
-            <div className="text-xs text-ink-faint">
-              No body metrics logged yet. Tap Log to record weight, body fat %, or circumferences.
-            </div>
-          )}
+          ) : null}
         </Card>
   );
 

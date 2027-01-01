@@ -1,28 +1,15 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import {
-  CartesianGrid,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import {
-  EQUIPMENT_LABELS,
-  MUSCLE_GROUP_LABELS,
-  formatWeight,
-} from "@anvil/shared";
+import { formatWeight } from "@anvil/shared";
 import { ApiError, apiGet } from "../../lib/api";
 import { resolveExerciseMedia } from "../../lib/exercise-media";
 import type { Exercise } from "../../lib/types";
-import { withPassed, type RepRecord } from "../../lib/rep-records";
-import { PlateauCard } from "./PlateauCard";
+import type { RepRecord } from "../../lib/rep-records";
 import { useAuthStore } from "../../stores/auth-store";
 import { Modal, cn } from "../ui/primitives";
 import { ExerciseDemoPlayer } from "./ExerciseMedia";
-import { MuscleMap } from "./MuscleMap";
+import { ExerciseLeaderboard } from "./ExerciseLeaderboard";
+import { ExerciseSummary } from "./ExerciseSummary";
 
 interface ExerciseHistoryResponse {
   exercise: Exercise;
@@ -45,6 +32,8 @@ interface ExerciseHistoryResponse {
       duration_seconds: number | null;
       rpe: number | null;
       is_completed: boolean;
+      estimated_1rm_kg?: number | null;
+      set_volume_kg?: number | null;
     }>;
   }>;
   progression: Array<{
@@ -56,8 +45,7 @@ interface ExerciseHistoryResponse {
   }>;
 }
 
-type DetailTab = "summary" | "history" | "howto";
-type ChartMetric = "weight" | "epley" | "volume";
+type DetailTab = "summary" | "history" | "howto" | "leaderboard";
 
 function splitInstructions(text: string): string[] {
   const byLine = text
@@ -72,12 +60,6 @@ function splitInstructions(text: string): string[] {
   return bySentence.length > 1 ? bySentence : [text];
 }
 
-/** "Dec 24", with the year once it is another one. */
-function shortDate(at: string): string {
-  const d = new Date(at);
-  return d.toLocaleDateString(undefined, d.getFullYear() === new Date().getFullYear() ? { month: "short", day: "numeric" } : { month: "short", year: "numeric" });
-}
-
 export function ExerciseDetailModal({
   exerciseId,
   onClose,
@@ -87,7 +69,6 @@ export function ExerciseDetailModal({
 }) {
   const unit = useAuthStore((s) => s.user?.weight_unit ?? "kg");
   const [tab, setTab] = useState<DetailTab>("summary");
-  const [metric, setMetric] = useState<ChartMetric>("weight");
 
   useEffect(() => {
     setTab("summary");
@@ -111,56 +92,8 @@ export function ExerciseDetailModal({
   });
 
   const ex = detail?.exercise ?? history?.exercise;
-  const prs = detail?.personal_records ?? {};
-  const chartData = (history?.progression ?? []).map((p) => ({
-    date: p.date.slice(0, 10),
-    epley: formatWeight(p.epley_1rm_kg, unit),
-    brzycki: formatWeight(p.brzycki_1rm_kg, unit),
-    weight: formatWeight(p.best_weight_kg, unit),
-    volume: Math.round(formatWeight(p.session_volume_kg, unit)),
-  }));
-
-  const repRecords = withPassed(detail?.rep_records ?? []);
-  // Over more than a year, month and year say more than the day
-  const spansYears = chartData.length > 1 && chartData[0].date.slice(0, 4) !== chartData[chartData.length - 1].date.slice(0, 4);
-
   const resolvedMedia = ex ? resolveExerciseMedia(ex.name, ex.image_urls, ex.slug) : [];
-  const hasPhotos = resolvedMedia.length > 0;
   const steps = ex?.instructions ? splitInstructions(ex.instructions) : [];
-  const secondary = ex ? (ex.secondary_muscles ?? []).filter((m) => m !== ex.primary_muscle) : [];
-
-  const METRICS: Array<{ id: ChartMetric; label: string; unitLabel: string }> = [
-    { id: "weight", label: "Heaviest weight", unitLabel: unit },
-    { id: "epley", label: "One-rep max", unitLabel: unit },
-    { id: "volume", label: "Session volume", unitLabel: unit },
-  ];
-  const sessions = history?.sessions ?? [];
-  const workSets = sessions.flatMap((s) =>
-    s.sets.filter((st) => st.is_completed && st.set_type !== "warmup")
-  );
-  const totalReps = workSets.reduce((a, st) => a + (st.reps ?? 0), 0);
-  const totalVolume = sessions.reduce((a, s) => a + s.session_volume_kg, 0);
-  const repSets = workSets.filter((st) => st.reps);
-  const STATS: Array<{ label: string; value: string }> = [
-    { label: "Sessions", value: String(sessions.length) },
-    { label: "Total sets", value: String(workSets.length) },
-    { label: "Total reps", value: totalReps.toLocaleString() },
-    { label: `Total volume (${unit})`, value: Math.round(formatWeight(totalVolume, unit)).toLocaleString() },
-    {
-      label: "Avg reps / set",
-      value: repSets.length ? (totalReps / repSets.length).toFixed(1) : "–",
-    },
-    {
-      label: "Last performed",
-      value: sessions[0] ? shortDate(sessions[0].performed_at) : "–",
-    },
-  ];
-  const PR_ROWS = [
-    { key: "heaviest_weight", label: "Heaviest weight" },
-    { key: "best_1rm", label: "Best 1RM" },
-    { key: "best_set_volume", label: "Best set volume" },
-    { key: "best_session_volume", label: "Best session volume" },
-  ];
 
   return (
     <Modal
@@ -185,6 +118,7 @@ export function ExerciseDetailModal({
               { id: "summary", label: "Summary" },
               { id: "history", label: "History" },
               { id: "howto", label: "How-To" },
+              { id: "leaderboard", label: "Leaderboard" },
             ] as const).map((t) => (
               <button
                 key={t.id}
@@ -193,20 +127,20 @@ export function ExerciseDetailModal({
                 aria-selected={tab === t.id}
                 onClick={() => setTab(t.id)}
                 className={cn(
-                  "relative flex-1 py-3 text-sm font-semibold transition-colors cursor-pointer",
+                  "relative grow py-3 text-sm font-semibold transition-colors cursor-pointer",
                   tab === t.id ? "text-ink" : "text-ink-faint hover:text-ink"
                 )}
               >
                 {t.label}
                 {tab === t.id && (
-                  <span className="absolute inset-x-4 -bottom-px h-0.5 rounded-full bg-ink" />
+                  <span className="absolute inset-x-1 -bottom-px h-0.5 rounded-full bg-ink" />
                 )}
               </button>
             ))}
           </div>
 
           {tab === "summary" && (
-            <div className="space-y-5 min-w-0">
+            <div className="space-y-6 min-w-0">
               <ExerciseDemoPlayer
                 name={ex.name}
                 slug={ex.slug}
@@ -215,151 +149,11 @@ export function ExerciseDetailModal({
                 secondaryMuscles={ex.secondary_muscles ?? []}
               />
 
-              <div className="space-y-1">
-                <p className="text-sm text-ink-muted">
-                  <span className="text-ink-faint">Primary: </span>
-                  {MUSCLE_GROUP_LABELS[ex.primary_muscle]}
-                </p>
-                {secondary.length > 0 && (
-                  <p className="text-sm text-ink-muted">
-                    <span className="text-ink-faint">Secondary: </span>
-                    {secondary.map((m) => MUSCLE_GROUP_LABELS[m]).join(", ")}
-                  </p>
-                )}
-                <p className="text-sm text-ink-muted">
-                  <span className="text-ink-faint">Equipment: </span>
-                  {EQUIPMENT_LABELS[ex.equipment]}
-                  {ex.is_custom ? " · Custom exercise" : ""}
-                </p>
-              </div>
-
-              <div className="rounded-2xl bg-surface p-4">
-                {chartData.length < 1 ? (
-                  <div className="h-40 flex items-center justify-center text-sm text-ink-faint">
-                    No data yet
-                  </div>
-                ) : (
-                  <div className="h-48">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <LineChart key={metric} data={chartData}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
-                        <XAxis
-                          dataKey="date"
-                          stroke="var(--color-ink-faint)"
-                          fontSize={11}
-                          minTickGap={16}
-                          tickFormatter={(d: string) => {
-                            const at = new Date(`${d}T12:00:00`);
-                            return spansYears
-                              ? `${at.toLocaleDateString(undefined, { month: "short" })} ’${d.slice(2, 4)}`
-                              : at.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-                          }}
-                        />
-                        <YAxis stroke="var(--color-ink-faint)" fontSize={11} domain={["auto", "auto"]} width={40} />
-                        <Tooltip
-                          labelFormatter={(d) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}
-                          formatter={(v) => [`${v} ${unit}`, METRICS.find((m) => m.id === metric)?.label]}
-                          contentStyle={{
-                            backgroundColor: "var(--color-surface)",
-                            border: "1px solid rgba(255,255,255,0.12)",
-                            borderRadius: "8px",
-                            fontSize: "12px",
-                          }}
-                        />
-                        <Line
-                          type="monotone"
-                          dataKey={metric}
-                          name={METRICS.find((m) => m.id === metric)?.label}
-                          stroke="var(--color-accent)"
-                          strokeWidth={2}
-                          dot={{ r: 3 }}
-                        />
-                      </LineChart>
-                    </ResponsiveContainer>
-                  </div>
-                )}
-              </div>
-              <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-1 px-1">
-                {METRICS.map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => setMetric(m.id)}
-                    className={cn(
-                      "shrink-0 rounded-full px-4 py-2 text-sm font-semibold cursor-pointer transition-colors",
-                      metric === m.id
-                        ? "bg-primary text-on-primary"
-                        : "bg-ink/[0.06] text-ink-muted hover:text-ink"
-                    )}
-                  >
-                    {m.label}
-                  </button>
-                ))}
-              </div>
-
-              <PlateauCard exerciseId={ex.id} unit={unit} />
-
-              {sessions.length > 0 && (
-                <div>
-                  <h3 className="text-lg font-bold text-ink mb-2">Stats</h3>
-                  <div className="grid grid-cols-3 gap-2">
-                    {STATS.map((st) => (
-                      <div key={st.label} className="rounded-xl bg-surface px-3 py-3">
-                        <div className="text-base font-bold text-ink tabular-nums truncate">{st.value}</div>
-                        <div className="text-xs text-ink-faint mt-0.5">{st.label}</div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div>
-                <h3 className="text-lg font-bold text-ink mb-2">Personal records</h3>
-                <div className="rounded-2xl bg-surface divide-y divide-ink/[0.07]">
-                  {PR_ROWS.map((row) => {
-                    const rec = prs[row.key];
-                    return (
-                      <div key={row.key} className="flex items-center justify-between px-4 py-3.5">
-                        <span className="text-sm text-ink">{row.label}</span>
-                        <span className="text-sm font-semibold text-ink tabular-nums">
-                          {rec ? `${formatWeight(rec.value, unit)} ${unit}` : "–"}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {repRecords.length > 0 && (
-                <div>
-                  <h3 className="text-lg font-bold text-ink mb-2">Best weight per rep count</h3>
-                  <table className="w-full overflow-hidden rounded-2xl bg-surface text-sm tabular-nums">
-                    <thead>
-                      <tr className="text-left text-xs text-ink-faint">
-                        <th className="w-16 px-4 py-2.5 font-medium">Reps</th>
-                        <th className="px-2 py-2.5 font-medium">Weight</th>
-                        <th className="px-4 py-2.5 text-right font-medium">Date</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {repRecords.map((r) => (
-                        <tr key={r.reps} className="border-t border-ink/[0.07]">
-                          <td className={cn("px-4 py-3 font-semibold", r.passed ? "text-ink-faint" : "text-ink")}>{r.reps}</td>
-                          <td className={cn("px-2 py-3 font-semibold", r.passed ? "text-ink-faint" : "text-ink")}>
-                            {formatWeight(r.weight_kg, unit)} {unit}
-                          </td>
-                          <td className="px-4 py-3 text-right text-ink-muted">{shortDate(`${r.date}T12:00:00`)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                  {repRecords.some((r) => r.passed) && (
-                    <p className="mt-2 text-xs text-ink-faint">Dimmed: you have already lifted more weight for more reps.</p>
-                  )}
-                </div>
-              )}
+              <ExerciseSummary ex={ex} sessions={history?.sessions ?? []} stored={detail?.personal_records ?? {}} repRecords={detail?.rep_records ?? []} unit={unit} />
             </div>
           )}
+
+          {tab === "leaderboard" && <ExerciseLeaderboard ex={ex} unit={unit} />}
 
           {tab === "history" && (
             <div className="space-y-4">
@@ -413,12 +207,13 @@ export function ExerciseDetailModal({
 
           {tab === "howto" && (
             <div className="space-y-5">
-              {hasPhotos && (
-                <MuscleMap
-                  primaryMuscle={ex.primary_muscle}
-                  secondaryMuscles={ex.secondary_muscles ?? []}
-                />
-              )}
+              <ExerciseDemoPlayer
+                name={ex.name}
+                slug={ex.slug}
+                imageUrls={resolvedMedia}
+                primaryMuscle={ex.primary_muscle}
+                secondaryMuscles={ex.secondary_muscles ?? []}
+              />
               {steps.length > 0 ? (
                 <ol className="space-y-3">
                   {steps.map((step, i) => (

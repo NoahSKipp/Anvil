@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Pause, Play } from "lucide-react";
 import { exerciseArtFolder, exerciseArtFrames } from "../../lib/exercise-art";
 import { cn } from "../ui/primitives";
@@ -42,10 +42,13 @@ export function ExerciseArt({
   exercise,
   className,
   controls = true,
+  aside,
 }: {
   exercise: ExerciseLike;
   className?: string;
   controls?: boolean;
+  /** Stands to the right of the picture */
+  aside?: ReactNode;
 }) {
   const folder = exerciseArtFolder(exercise);
   const frames = useMemo(() => (folder ? exerciseArtFrames(folder) : []), [folder]);
@@ -69,14 +72,17 @@ export function ExerciseArt({
       )}
       style={{ backgroundColor: BACKDROP }}
     >
-      <Frames frames={frames} active={step} className="pb-6" />
-      <span className="absolute bottom-1.5 left-0 right-0 text-center text-xs text-slate-500 select-none">Exercise data by RepDB (repdb.co)</span>
+      <div className={cn("absolute inset-y-0 left-0", aside ? "right-[24%]" : "right-0")}>
+        <Frames frames={frames} active={step} className="pb-6" />
+      </div>
+      {aside}
+      <span className="absolute bottom-1.5 left-3 text-xs text-slate-500 select-none">Exercise data by RepDB (repdb.co)</span>
       {controls && animated && (
         <button
           type="button"
           onClick={() => setPlaying((p) => !p)}
           aria-label={playing ? "Pause demonstration" : "Play demonstration"}
-          className="absolute top-3 right-3 w-9 h-9 rounded-full bg-black/40 hover:bg-black/60 text-white flex items-center justify-center cursor-pointer"
+          className={cn("absolute w-9 h-9 rounded-full bg-black/40 hover:bg-black/60 text-white flex items-center justify-center cursor-pointer", aside ? "bottom-9 right-[25%]" : "top-3 right-3")}
         >
           {playing ? <Pause className="w-4 h-4 fill-ink" /> : <Play className="w-4 h-4 fill-ink ml-0.5" />}
         </button>
