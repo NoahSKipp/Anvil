@@ -1,3 +1,4 @@
+import { countedFrom, trainedDays } from "./trained-days";
 import { registerPlugin } from "@capacitor/core";
 import { todayIsoDate } from "@anvil/shared";
 import { workoutStartDay } from "./local-day";
@@ -58,8 +59,8 @@ export async function syncAndroidWidgets(user: User | null | undefined): Promise
     apiGet<{ current_streak_days: number; current_streak_weeks?: number; streak_frozen?: boolean }>(`/api/v1/workouts/analytics/summary?days=30`),
     apiGet<{ days: DayNutrition[] }>(`/api/v1/nutrition/logs?from=${todayStr}&to=${todayStr}`),
     rotation
-      ? Promise.all([apiGet<{ routines: Routine[] }>("/api/v1/routines"), apiGet<{ workouts: Workout[] }>("/api/v1/workouts?limit=60")]).then(
-          ([r, w]) => planAhead(rotation, r.routines, w.workouts, todayStr)
+      ? Promise.all([apiGet<{ routines: Routine[] }>("/api/v1/routines"), trainedDays(countedFrom(rotation))]).then(
+          ([r, days]) => planAhead(rotation, r.routines, days, todayStr)
         )
       : [],
   ]);

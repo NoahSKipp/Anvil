@@ -36,9 +36,9 @@ export function mondayOf(day: string): string {
  * The plan for today and the next days, as it goes without another workout. The widget picks its
  * day from it and so moves past rest days without the app being opened.
  */
-export function planAhead(rotation: RoutineRotation | null, routines: Routine[], workouts: Workout[], today: string, days = 7): PlanDay[] {
+export function planAhead(rotation: RoutineRotation | null, routines: Routine[], trainedDays: string[], today: string, days = 7): PlanDay[] {
   if (!rotation) return [];
-  const trained = new Set(workouts.filter((w) => w.status === "completed").map(workoutStartDay));
+  const trained = new Set(trainedDays);
   const byId = new Map(routines.map((r) => [r.id, r]));
   const nameOf = (id: string | null) => (id ? byId.get(id)?.name ?? "" : "");
   const plan: PlanDay[] = [];

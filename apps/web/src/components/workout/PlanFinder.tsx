@@ -6,34 +6,20 @@ import { apiDelete, apiGet, apiPost } from "../../lib/api";
 import { useBackHandler } from "../../lib/back-navigation";
 import { useToday } from "../../lib/local-day";
 import { KIT, KIT_PRESETS, PLANS, fillPlan, kitPhrase, rankPlans, repsText, routineBody, weeklySets, type FilledDay, type FilledPlan, type KitId, type Wish } from "../../lib/plans";
+import { GOALS, LEVELS, WISH_KEY, loadWish } from "../../lib/plan-wish";
 import { defaultRotation } from "../../lib/rotation";
-import type { Exercise, Routine, RoutineFolder } from "../../lib/types";
+import type { Exercise, Routine, RoutineFolder, TrainingBlock } from "../../lib/types";
 import { useAuthStore } from "../../stores/auth-store";
+import { WeekPicker } from "../rotation/WeekPicker";
 import { Button, Modal, Skeleton, Toggle, cn, useToast } from "../ui/primitives";
 import { ExerciseDetailModal } from "./ExerciseDetailModal";
 import { ExerciseThumbnail } from "./ExerciseMedia";
 import { MuscleMap } from "./MuscleMap";
 
-const WISH_KEY = "anvil_plan_wish";
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const FIRST = 5;
 
-const GOALS = [["muscle", "build muscle"], ["strength", "get stronger"], ["fit", "stay fit"]] as const;
-const LEVELS = [[0, "I'm just starting"], [1, "I know the basics"], [2, "I've lifted for years"]] as const;
 
-function loadWish(): Wish {
-  const wish: Wish = { days: 3, goal: "muscle", level: 0, kit: KIT_PRESETS[0].kit };
-  try {
-    const s = JSON.parse(localStorage.getItem(WISH_KEY) ?? "null") as Partial<Wish> | null;
-    if (s && Number(s.days) >= 2 && Number(s.days) <= 6) wish.days = Number(s.days);
-    if (GOALS.some(([id]) => id === s?.goal)) wish.goal = s!.goal!;
-    if (LEVELS.some(([id]) => id === s?.level)) wish.level = s!.level!;
-    if (Array.isArray(s?.kit)) wish.kit = KIT.map((k) => k.id).filter((id) => s.kit!.includes(id));
-  } catch {
-    // start with the usual answers
-  }
-  return wish;
-}
 
 const minutesText = ([lo, hi]: [number, number]) => (hi - lo < 10 ? `about ${hi} min` : `${lo} to ${hi} min`);
 
@@ -251,6 +237,7 @@ function PlanView({ planId, bySlug, kit, onBack, onDone }: { planId: string; byS
   const [busy, setBusy] = useState(false);
   const hadRotation = Boolean(user?.routine_rotation);
   const [rotate, setRotate] = useState(!hadRotation);
+  const [weeks, setWeeks] = useState<TrainingBlock["weeks"] | null>(null);
   useBackHandler(true, () => {
     onBack();
     return true;
@@ -286,7 +273,7 @@ function PlanView({ planId, bySlug, kit, onBack, onDone }: { planId: string; byS
     if (rotate) {
       try {
         const base = defaultRotation([], date);
-        await updatePreferences({ routine_rotation: { ...base, slots: plan.week.map((w) => ({ routine_id: w === null ? null : made[w] })) } });
+        await updatePreferences({ routine_rotation: { ...base, slots: plan.week.map((w) => ({ routine_id: w === null ? null : made[w] })), block: weeks ? { weeks, per_week: filled.perWeek, start_date: date, start_week: 0 } : null } });
         rotated = true;
       } catch {
         toast("The plan is added, but it couldn't be set as your rotation", "error");
@@ -402,6 +389,18 @@ function PlanView({ planId, bySlug, kit, onBack, onDone }: { planId: string; byS
         </section>
 
         <section>
+          <h3 className="font-display text-2xl font-bold text-ink">Over several weeks</h3>
+          <p className="mb-3 text-sm text-ink-muted">Gets harder week by week, then gives you an easy week and starts again.</p>
+          <WeekPicker
+            weeks={weeks}
+            onWeeks={(w) => {
+              setWeeks(w);
+              if (w) setRotate(true);
+            }}
+          />
+        </section>
+
+        <section>
           <h3 className="font-display text-2xl font-bold text-ink">Your week by muscle</h3>
           <MuscleMap activeMuscles={muscles} frameless hideLegend />
           <ul className="mt-3 grid grid-cols-2 gap-x-5 gap-y-1.5 text-sm">
@@ -421,7 +420,7 @@ function PlanView({ planId, bySlug, kit, onBack, onDone }: { planId: string; byS
             Follow it as my rotation
             <div className="text-xs text-ink-muted">{hadRotation ? "Replaces your current rotation" : "Anvil tells you which day is next"}</div>
           </div>
-          <Toggle checked={rotate} onChange={setRotate} ariaLabel="Follow it as my rotation" />
+          <Toggle checked={rotate} onChange={(on) => { setRotate(on); if (!on) setWeeks(null); }} ariaLabel="Follow it as my rotation" />
         </div>
         <Button className="w-full" disabled={busy} onClick={() => void addPlan()}>
           {busy ? "Adding…" : `Add ${plan.name}`}

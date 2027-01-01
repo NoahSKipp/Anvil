@@ -30,7 +30,7 @@ import {
 } from "../db/schema.js";
 import { weekStreaks, workoutStreak } from "../services/year-review.js";
 import { dayStreaks, listBreaks, onBreak } from "../services/breaks.js";
-import { daySpan, localToday, startOfDay, userTimeZone, userToday, workoutDay, zoneForWorkout } from "../services/local-day.js";
+import { daySpan, localDay, localToday, startOfDay, userTimeZone, userToday, workoutDay, zoneForWorkout } from "../services/local-day.js";
 import {
   detectAndSavePersonalRecords,
   calcSetMetrics,
@@ -1243,6 +1243,30 @@ export const workoutsRoutes: FastifyPluginAsync = async (fastify) => {
         return reply.code(404).send({ error: "not_found", message: "Active workout not found." });
       }
       return reply.send({ ok: true, id: deleted.id });
+    }
+  );
+
+  app.get(
+    "/days",
+    {
+      preHandler: [app.authenticate(["workouts:read"])],
+      schema: {
+        tags: ["Workouts"],
+        summary: "Days on which a finished workout began, for rotations and plans over several weeks",
+        security: [{ bearerAuth: [] }],
+        querystring: z.object({ from: IsoDateSchema }),
+      },
+    },
+    async (request) => {
+      const { from } = request.query;
+      const rows = await getDb()
+        .select({ startTime: workouts.startTime, timeZone: workouts.timeZone })
+        .from(workouts)
+        .where(
+          and(eq(workouts.userId, request.auth.userId), eq(workouts.status, "completed"), gte(workouts.startTime, daySpan(from, from).gte))
+        );
+      const days = new Set(rows.map((w) => localDay(w.startTime, w.timeZone ?? "UTC")));
+      return { days: [...days].filter((d) => d >= from).sort() };
     }
   );
 

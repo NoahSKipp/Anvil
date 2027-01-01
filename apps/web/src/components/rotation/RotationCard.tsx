@@ -6,6 +6,8 @@ import type { Routine } from "../../lib/types";
 import { useActiveWorkoutStore } from "../../stores/active-workout-store";
 import { useAuthStore } from "../../stores/auth-store";
 import { Button, Card, Skeleton, cn, useToast } from "../ui/primitives";
+import { WEEK_INFO } from "../../lib/block";
+import { WeekBars } from "./WeekPicker";
 import { RotationSetupModal } from "./RotationSetupModal";
 import { useRotation } from "./useRotation";
 
@@ -17,7 +19,7 @@ function counted(routine: Routine): string {
 
 /** "Next up" from the user's routine rotation. Empty until a rotation is set up. */
 export function RotationCard({ className, compact = false }: { className?: string; compact?: boolean }) {
-  const { rotation, state, routines, routineById, today } = useRotation();
+  const { rotation, state, week, routines, routineById, today } = useRotation();
   const startWorkout = useActiveWorkoutStore((s) => s.startWorkout);
   const hasActive = useActiveWorkoutStore((s) => Boolean(s.workout));
   const updatePreferences = useAuthStore((s) => s.updatePreferences);
@@ -25,7 +27,7 @@ export function RotationCard({ className, compact = false }: { className?: strin
   const [setupOpen, setSetupOpen] = useState(false);
   const resting = useMyBreak().data?.break;
 
-  const setup = <RotationSetupModal open={setupOpen} onOpenChange={setSetupOpen} routines={routines} current={rotation} />;
+  const setup = <RotationSetupModal open={setupOpen} onOpenChange={setSetupOpen} routines={routines} current={rotation} week={week} />;
 
   if (!rotation) {
     return (
@@ -105,6 +107,21 @@ export function RotationCard({ className, compact = false }: { className?: strin
       )}
       <div className="mt-1 text-lg font-semibold leading-snug text-ink">{title}</div>
       <div className="mt-0.5 text-sm text-ink-faint">{detail}</div>
+
+      {week && rotation.block && (
+        <button type="button" onClick={() => setSetupOpen(true)} className="mt-3 block w-full text-left cursor-pointer">
+          <WeekBars weeks={rotation.block.weeks} current={week.week} className="h-6" />
+          <span className="mt-1.5 flex justify-between gap-3 text-sm">
+            <span className="font-semibold text-ink">
+              Week {week.week + 1} of {week.of}: {WEEK_INFO[week.kind].name}
+            </span>
+            <span className="text-ink-muted tabular-nums">
+              {week.done} of {week.perWeek} done
+            </span>
+          </span>
+          <span className="block text-sm text-ink-muted">{WEEK_INFO[week.kind].sets}</span>
+        </button>
+      )}
 
       <div className="mt-3 flex items-center gap-2">
         {canStart && (

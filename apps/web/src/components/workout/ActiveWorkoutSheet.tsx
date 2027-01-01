@@ -36,6 +36,7 @@ import {
   MapPin,
   GripVertical,
   Heart,
+  Hourglass,
   Lightbulb,
   Link2,
   Lock,
@@ -108,6 +109,10 @@ import { PlateCalculatorModal } from "./PlateCalculatorModal";
 import { PrCelebrationHost, usePrCelebration } from "./PrCelebration";
 import { RestSoundPicker } from "./RestSoundPicker";
 import { RestTimerBar } from "./RestTimerBar";
+import { SetTimerBar } from "./SetTimerBar";
+import { TakenModal } from "./TakenModal";
+import { WarmupModal } from "./WarmupModal";
+import { WEEK_INFO } from "../../lib/block";
 
 const REST_PRESETS = [0, 30, 60, 90, 120, 150, 180, 240, 300];
 function formatRestLabel(secs: number): string {
@@ -332,7 +337,11 @@ function SortableActiveExercise({
     updateSet,
     toggleSetComplete,
     startRestTimer,
+    startSetTimer,
   } = useActiveWorkoutStore();
+  const timingSet = useActiveWorkoutStore((s) => s.setTimer?.setId);
+  const [warmupOpen, setWarmupOpen] = useState(false);
+  const [takenOpen, setTakenOpen] = useState(false);
 
   const { toast } = useToast();
   const savedLoad = useExerciseLoads()[ex.exercise_id];
@@ -377,6 +386,12 @@ function SortableActiveExercise({
     } else {
       haptic("success");
     }
+  };
+
+  /** What is shown as the time is what counts */
+  const logTimed = (sIdx: number, seconds: number) => {
+    if (ex.sets[sIdx].duration_seconds === null) updateSet(exIndex, sIdx, { duration_seconds: seconds });
+    handleToggleComplete(sIdx);
   };
 
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({
@@ -488,6 +503,24 @@ function SortableActiveExercise({
                   <ArrowLeftRight className="w-3.5 h-3.5 text-ink" />
                   Replace Exercise
                 </DropdownMenu.Item>
+                {ex.equipment !== "bodyweight" && (
+                  <DropdownMenu.Item
+                    onSelect={() => setTakenOpen(true)}
+                    className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 cursor-pointer outline-none hover:bg-ink/10"
+                  >
+                    <Hourglass className="w-3.5 h-3.5 text-ink" />
+                    Machine taken?
+                  </DropdownMenu.Item>
+                )}
+                {ex.tracking_type === "weight_reps" && (
+                  <DropdownMenu.Item
+                    onSelect={() => setWarmupOpen(true)}
+                    className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 cursor-pointer outline-none hover:bg-ink/10"
+                  >
+                    <Flame className="w-3.5 h-3.5 text-warning" />
+                    Warm-up sets
+                  </DropdownMenu.Item>
+                )}
                 <DropdownMenu.Item
                   onSelect={() =>
                     updateExerciseField(exIndex, {
@@ -560,6 +593,9 @@ function SortableActiveExercise({
           />
         )}
 
+        {warmupOpen && <WarmupModal ex={ex} exIndex={exIndex} unit={unit} load={load} onClose={() => setWarmupOpen(false)} />}
+        {takenOpen && <TakenModal ex={ex} exIndex={exIndex} onSearch={onSwap} onClose={() => setTakenOpen(false)} />}
+
         <RoutineCue exerciseId={ex.exercise_id} />
 
         {/* Rest timer pill row */}
@@ -624,6 +660,17 @@ function SortableActiveExercise({
             </button>
           )}
 
+          {liveSetIndex !== null && ex.equipment !== "bodyweight" && (
+            <button
+              type="button"
+              onClick={() => setTakenOpen(true)}
+              className="inline-flex items-center gap-1 rounded-full bg-raised hover:bg-raised-hover px-2.5 py-1 text-xs font-medium text-ink-soft cursor-pointer transition-colors"
+            >
+              <Hourglass className="w-3 h-3" />
+              Taken?
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => setNotesOpen((v) => !v)}
@@ -662,7 +709,7 @@ function SortableActiveExercise({
         >
           <span className="text-center">Set</span>
           <span>Last</span>
-          <span className="text-center">{isDistDur ? "km" : load.adds ? `+${unit}` : unit}</span>
+          <span className="text-center">{isDistDur ? "km" : isDuration ? "Timer" : load.adds ? `+${unit}` : unit}</span>
           <span className="text-center">{isDuration || isDistDur ? "sec" : "reps"}</span>
           {showRpe && <span className="text-center">{rpeMode.toUpperCase()}</span>}
           <span className="text-center">
@@ -672,7 +719,9 @@ function SortableActiveExercise({
 
         <div className="space-y-1.5">
           {ex.sets.map((set, sIdx) => {
-            const ghost = ex.previous_sets[sIdx];
+            const before = ex.previous_sets[sIdx];
+            // Warm-up sets added today have nothing to compare with
+            const ghost = before && (before.weight_kg ?? before.reps ?? before.distance_km ?? before.duration_seconds) !== null ? before : undefined;
             const workingNum = getWorkingSetNumber(ex.sets, sIdx);
 
             const ghostText = ghost
@@ -746,9 +795,11 @@ function SortableActiveExercise({
                   </SelectNative>
             ) : null;
 
-            const isLive = sIdx === liveSetIndex && !isDuration && !isDistDur;
+            const isLive = sIdx === liveSetIndex && !isDistDur;
+            const seconds = set.duration_seconds || ghost?.duration_seconds || 60;
+            const timing = timingSet !== undefined && timingSet === set.clientId;
             const liveReps = set.reps ?? ghost?.reps ?? null;
-            const toBeat = isLive && showTargets ? weightToBeat(bestsData?.rep_records, liveReps) : null;
+            const toBeat = isLive && !isDuration && showTargets ? weightToBeat(bestsData?.rep_records, liveReps) : null;
             const toBeatText = toBeat && `Best for ${liveReps}+ reps: ${load.adds ? "+" : ""}${load.show(toBeat.weight_kg)} ${unit}`;
 
             if (isLive && bigSet) {
@@ -791,7 +842,17 @@ function SortableActiveExercise({
                       <Minimize2 className="h-4.5 w-4.5" />
                     </button>
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
+                  {isDuration && (
+                    <Stepper
+                      label="seconds"
+                      value={set.duration_seconds === null ? "" : String(set.duration_seconds)}
+                      placeholder={String(seconds)}
+                      fallback={seconds}
+                      step={5}
+                      onChange={(v) => updateSet(exIndex, sIdx, { duration_seconds: v })}
+                    />
+                  )}
+                  {!isDuration && <div className="grid grid-cols-2 gap-2">
                     <Stepper
                       label={load.adds ? `${unit} added` : unit}
                       decimal
@@ -809,7 +870,7 @@ function SortableActiveExercise({
                       step={1}
                       onChange={(v) => updateSet(exIndex, sIdx, { reps: v })}
                     />
-                  </div>
+                  </div>}
                   {load.adds && total !== null && (
                     <button
                       type="button"
@@ -819,14 +880,34 @@ function SortableActiveExercise({
                       + {load.start} {unit} starting weight = <span className="font-bold text-ink">{total} {unit}</span>
                     </button>
                   )}
-                  <button
+                  {isDuration ? (
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        disabled={timing}
+                        onClick={() => startSetTimer(exIndex, sIdx, seconds)}
+                        className="h-14 min-w-0 flex-1 rounded-xl bg-primary text-on-primary font-display text-xl font-bold inline-flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99] disabled:opacity-50"
+                      >
+                        <Play className="w-5 h-5 fill-current" /> {timing ? "Running" : `Start ${seconds} s`}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Done without the timer"
+                        title="Done without the timer"
+                        onClick={() => logTimed(sIdx, seconds)}
+                        className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-raised-hover text-ink cursor-pointer active:scale-[0.97]"
+                      >
+                        <Check className="h-5 w-5 stroke-[3]" />
+                      </button>
+                    </div>
+                  ) : <button
                     type="button"
                     onClick={() => handleToggleComplete(sIdx)}
                     aria-label="Complete set"
                     className="h-14 w-full rounded-xl bg-primary text-on-primary font-display text-xl font-bold inline-flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
                   >
                     <Check className="w-5 h-5 stroke-[3]" /> Done
-                  </button>
+                  </button>}
                 </div>
               );
             }
@@ -888,16 +969,23 @@ function SortableActiveExercise({
                     }
                     className={cn("h-11 text-center text-base font-bold tabular-nums px-1", set.is_completed && doneInput)}
                   />
+                ) : isDuration ? (
+                  <button
+                    type="button"
+                    disabled={set.is_completed || timing}
+                    aria-label={`Start the timer: ${seconds} seconds`}
+                    onClick={() => startSetTimer(exIndex, sIdx, seconds)}
+                    className="flex h-11 items-center justify-center rounded-lg bg-raised text-ink hover:bg-raised-hover disabled:bg-transparent disabled:text-ink-faint cursor-pointer disabled:cursor-default"
+                  >
+                    <Timer className="h-5 w-5" />
+                  </button>
                 ) : (
                   <Input
                     type="number"
                     inputMode="decimal"
                     step="any"
-                    disabled={isDuration}
                     placeholder={
-                      isDuration
-                        ? "—"
-                        : ghost?.weight_kg !== null && ghost?.weight_kg !== undefined
+                      ghost?.weight_kg !== null && ghost?.weight_kg !== undefined
                         ? String(load.show(ghost.weight_kg))
                         : "0"
                     }
@@ -948,7 +1036,7 @@ function SortableActiveExercise({
                 {/* Complete Set Checkmark */}
                 <button
                   type="button"
-                  onClick={() => handleToggleComplete(sIdx)}
+                  onClick={() => (isDuration && !set.is_completed ? logTimed(sIdx, seconds) : handleToggleComplete(sIdx))}
                   aria-label={set.is_completed ? "Mark set incomplete" : "Complete set"}
                   aria-pressed={set.is_completed}
                   className={cn(
@@ -1530,6 +1618,17 @@ export function ActiveWorkoutSheet({
                     />
                   </div>
 
+                  {workout.block_week && (
+                    <div className="mb-4 rounded-lg bg-surface px-3 py-2.5">
+                      <div className="text-sm font-semibold text-ink">
+                        Week {workout.block_week.week + 1} of {workout.block_week.of}: {WEEK_INFO[workout.block_week.kind].name}
+                      </div>
+                      <div className="text-sm text-ink-muted">
+                        {WEEK_INFO[workout.block_week.kind].sets}. {WEEK_INFO[workout.block_week.kind].effort}.
+                      </div>
+                    </div>
+                  )}
+
                   <DndContext
                     sensors={sensors}
                     collisionDetection={closestCenter}
@@ -1651,6 +1750,7 @@ export function ActiveWorkoutSheet({
           </div>
 
           <RestTimerBar />
+          <SetTimerBar />
           <PrCelebrationHost />
         </div>
       )}

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CreateRoutineSchema } from "@anvil/shared";
 import { SEED_EXERCISES } from "../../../api/src/db/exercises-data";
 import { exerciseArtFolder } from "./exercise-art";
-import { KIT, KIT_PRESETS, MOVES, PLANS, canDo, fillPlan, isUsable, rankPlans, routineBody, weeklySets, type KitId } from "./plans";
+import { KIT, KIT_PRESETS, MOVES, PLANS, canDo, fillPlan, instead, isUsable, rankPlans, routineBody, weeklySets, type KitId } from "./plans";
 import type { Exercise } from "./types";
 
 const bySlug = new Map(
@@ -94,5 +94,27 @@ describe("training plans", () => {
     expect(f.days[0].items[0].others.map((o) => o.slug)).toContain("barbell-back-squat");
     expect(f.days[2].items[0].exercise.slug).toBe("leg-press");
     expect(isUsable(f)).toBe(true);
+  });
+});
+
+describe("machine taken", () => {
+  const list = [...bySlug.values()];
+  const names = (slug: string, kit = all, used: string[] = []) => instead(bySlug.get(slug)!, list, kit, new Set(used)).map((e) => e.slug);
+  it("offers the same movement without the taken rack", () => {
+    const got = names("barbell-back-squat");
+    expect(got.slice(0, 3)).toEqual(["smith-machine-squat", "hack-squat", "leg-press"]);
+    expect(got).not.toContain("barbell-front-squat");
+    expect(names("lat-pulldown")[0]).toBe("assisted-pull-up");
+  });
+  it("respects the equipment and leaves out what is already in the workout", () => {
+    expect(names("barbell-bench-press", new Set(preset("dumbbells")))[0]).toBe("dumbbell-bench-press");
+    expect(names("barbell-bench-press", all, ["dumbbell-bench-press"])).not.toContain("dumbbell-bench-press");
+  });
+  it("finds something for the same muscle when no plan knows the exercise", () => {
+    for (const e of list.filter((x) => x.equipment === "machine" || x.equipment === "cable")) {
+      for (const o of instead(e, list, all, new Set())) expect(o.slug).not.toBe(e.slug);
+      // The only exercise for its muscle
+      if (e.slug !== "hip-adduction-machine") expect(instead(e, list, all, new Set()).length, e.slug).toBeGreaterThan(0);
+    }
   });
 });

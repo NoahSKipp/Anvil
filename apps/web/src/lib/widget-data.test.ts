@@ -23,7 +23,7 @@ describe("next up widget", () => {
   });
 
   it("moves past the rest day on its own once today is done", () => {
-    const plan = planAhead(rotation, routines, [trained("2026-12-14")], "2026-12-14");
+    const plan = planAhead(rotation, routines, ["2026-12-14"], "2026-12-14");
     expect(plan.map((d) => d.kind).slice(0, 3)).toEqual(["done", "rest", "train"]);
     expect(plan[0].nextName).toBe(""); // a rest day follows
     expect(plan[1].nextName).toBe("Pull");
@@ -32,7 +32,7 @@ describe("next up widget", () => {
 
   it("names the routine that really comes next after today's workout", () => {
     const noRest = { ...rotation, slots: [{ routine_id: "a" }, { routine_id: "b" }, { routine_id: null }] };
-    expect(planAhead(noRest, routines, [trained("2026-12-14")], "2026-12-14")[0]).toMatchObject({ kind: "done", nextName: "Pull" });
+    expect(planAhead(noRest, routines, ["2026-12-14"], "2026-12-14")[0]).toMatchObject({ kind: "done", nextName: "Pull" });
   });
 
   it("copes with a deleted routine and no plan at all", () => {

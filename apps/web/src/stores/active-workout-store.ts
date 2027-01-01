@@ -7,6 +7,8 @@ import { apiDelete, apiGet, apiPost, apiPut, sendFinishedWorkout } from "../lib/
 import { OfflineError, isOffline } from "../lib/offline/connection";
 import { isWaitingFor, newId } from "../lib/offline/waiting";
 import { finishedLocally, workoutFromRoutine } from "../lib/offline/local-workout";
+import { alignPrevious, forWeek } from "../lib/block";
+import { weekOfRoutine } from "../lib/trained-days";
 import type { WorkoutStreak } from "../lib/streak";
 import type {
   Exercise,
@@ -67,6 +69,16 @@ interface ActiveWorkoutState {
     totalSeconds: number;
     endsAt: number;
   } | null;
+  /** Counts down a timed set, such as a plank */
+  setTimer: {
+    /** clientId of the set */
+    setId: string;
+    exerciseName: string;
+    totalSeconds: number;
+    /** After a few seconds to get into position */
+    startsAt: number;
+    endsAt: number;
+  } | null;
 
   // Wear OS companion state
   wearConnected: boolean;
@@ -103,6 +115,13 @@ interface ActiveWorkoutState {
   startRestTimer: (seconds: number, exerciseName: string) => void;
   adjustRestTimer: (deltaSeconds: number) => void;
   clearRestTimer: () => void;
+  startSetTimer: (exerciseIndex: number, setIndex: number, seconds: number) => void;
+  /** Ends the set timer. With seconds the set is logged with that time. */
+  endSetTimer: (seconds?: number) => void;
+  /** Puts warm-up sets in front; warm-ups that are still open are replaced. */
+  setWarmups: (exerciseIndex: number, warmups: Array<{ weight_kg: number; reps: number }>) => void;
+  /** Goes on with another exercise. Sets already done stay with the first one. */
+  takeInstead: (exerciseIndex: number, newEx: Exercise) => Promise<void>;
   startFromHistory: (source: Workout) => Promise<Workout>;
   finishWorkout: (
     opts?: boolean | { updateRoutine?: boolean; isPrivate?: boolean; gym?: string | null; photoUrl?: string | null; durationSeconds?: number }
@@ -110,6 +129,9 @@ interface ActiveWorkoutState {
   discardWorkout: () => Promise<void>;
   clearLocal: () => void;
 }
+
+/** Time to get into position before a timed set counts */
+export const GET_READY_SECONDS = 5;
 
 let syncTimeout: ReturnType<typeof setTimeout> | null = null;
 
@@ -276,6 +298,7 @@ export const useActiveWorkoutStore = create<ActiveWorkoutState>()(
       syncing: false,
       lastSyncedAt: null,
       restTimer: null,
+          setTimer: null,
       wearConnected: false,
       wearDeviceName: null,
       liveBpm: null,
@@ -410,7 +433,7 @@ export const useActiveWorkoutStore = create<ActiveWorkoutState>()(
               scheduleServerSync(get, set);
             }
           } else if (get().workout) {
-            set({ workout: null, onlyHere: false, sheetOpen: false, restTimer: null });
+            set({ workout: null, onlyHere: false, sheetOpen: false, restTimer: null, setTimer: null });
           }
         } catch {
           // stay resilient offline with local storage draft
@@ -420,13 +443,15 @@ export const useActiveWorkoutStore = create<ActiveWorkoutState>()(
       startWorkout: async (opts) => {
         assertNoActiveWorkout(get().workout);
         const data = await openWorkout({ routineId: opts?.routineId, title: opts?.title });
-        const w = ensureClientIds(data.workout);
+        const week = opts?.routineId && !data.resumed ? await weekOfRoutine(useAuthStore.getState().user?.routine_rotation, opts.routineId) : null;
+        const w = ensureClientIds(week ? forWeek(data.workout, week) : data.workout);
         set({
           workout: w,
           onlyHere: data.onlyHere,
           unsent: data.onlyHere,
           sheetOpen: true,
           restTimer: null,
+          setTimer: null,
           liveBpm: null,
           activeCaloriesKcal: 0,
           heartRateSamples: [],
@@ -436,6 +461,7 @@ export const useActiveWorkoutStore = create<ActiveWorkoutState>()(
           get().pushWearState();
         }
         if (data.resumed) throw new Error(`"${w.title}" was still in progress, so it was reopened.`);
+        if (week) scheduleServerSync(get, set);
         return w;
       },
 
@@ -681,6 +707,7 @@ export const useActiveWorkoutStore = create<ActiveWorkoutState>()(
             endsAt: Date.now() + restSecs * 1000,
           };
         }
+        if (get().setTimer?.setId === current.clientId) update.setTimer = null;
         set(update);
         scheduleServerSync(get, set);
       },
@@ -729,13 +756,118 @@ export const useActiveWorkoutStore = create<ActiveWorkoutState>()(
 
       clearRestTimer: () => set({ restTimer: null }),
 
+      startSetTimer: (exerciseIndex, setIndex, seconds) => {
+        const ex = get().workout?.exercises[exerciseIndex];
+        const setId = ex?.sets[setIndex]?.clientId;
+        if (!ex || !setId || seconds <= 0) return;
+        const startsAt = Date.now() + GET_READY_SECONDS * 1000;
+        set({
+          restTimer: null,
+          setTimer: { setId, exerciseName: ex.exercise_name, totalSeconds: seconds, startsAt, endsAt: startsAt + seconds * 1000 },
+        });
+      },
+
+      endSetTimer: (seconds) => {
+        const timer = get().setTimer;
+        if (!timer) return;
+        set({ setTimer: null });
+        if (!seconds) return;
+        const exercises = get().workout?.exercises ?? [];
+        const e = exercises.findIndex((x) => x.sets.some((y) => y.clientId === timer.setId));
+        if (e < 0) return;
+        const i = exercises[e].sets.findIndex((y) => y.clientId === timer.setId);
+        get().updateSet(e, i, { duration_seconds: seconds });
+        if (!exercises[e].sets[i].is_completed) get().toggleSetComplete(e, i, true);
+      },
+
+      setWarmups: (exerciseIndex, warmups) => {
+        const w = get().workout;
+        const ex = w?.exercises[exerciseIndex];
+        if (!w || !ex) return;
+        const now = Date.now();
+        const done = ex.sets.filter((s) => s.set_type === "warmup" && s.is_completed);
+        const sets = [
+          ...done,
+          ...warmups.map(
+            (x, i): WorkoutSet => ({
+              clientId: `set-warm-${now}-${i}`,
+              set_index: 0,
+              set_type: "warmup",
+              weight_kg: x.weight_kg,
+              reps: x.reps,
+              distance_km: null,
+              duration_seconds: null,
+              rpe: null,
+              is_completed: false,
+            })
+          ),
+          ...ex.sets.filter((s) => s.set_type !== "warmup"),
+        ].map((s, i) => ({ ...s, set_index: i }));
+        const next = w.exercises.slice();
+        next[exerciseIndex] = { ...ex, sets, previous_sets: alignPrevious(ex.previous_sets, sets) };
+        set({ workout: { ...w, exercises: next } });
+        scheduleServerSync(get, set);
+      },
+
+      takeInstead: async (exerciseIndex, newEx) => {
+        const before = get().workout?.exercises[exerciseIndex];
+        if (!before) return;
+        const previous = await previousSetsOf(newEx.id);
+        const w = get().workout;
+        // The list may have changed meanwhile
+        const at = w?.exercises.findIndex((x) => x.clientId === before.clientId) ?? -1;
+        if (!w || at < 0) return;
+        const old = w.exercises[at];
+        const done = old.sets.filter((s) => s.is_completed);
+        // A new weight needs its own warm-up, so only working sets move over
+        const open = old.sets.filter((s) => !s.is_completed && s.set_type !== "warmup");
+        const sameKind = (newEx.tracking_type === "duration") === (old.tracking_type === "duration") && newEx.tracking_type !== "distance_duration";
+        const before_ = previous.filter((p) => p.set_type !== "warmup");
+        const sets = (open.length ? open : [old.sets[old.sets.length - 1]]).map((s, i): WorkoutSet => {
+          const p = before_[done.length + i] ?? before_.at(-1);
+          return {
+            ...s,
+            id: undefined,
+            clientId: `set-take-${Date.now()}-${i}`,
+            set_index: i,
+            weight_kg: p?.weight_kg ?? null,
+            reps: p?.reps ?? (sameKind ? s.reps : null),
+            distance_km: p?.distance_km ?? null,
+            duration_seconds: p?.duration_seconds ?? (sameKind ? s.duration_seconds : null),
+            rpe: null,
+            is_completed: false,
+            completed_at: null,
+          };
+        });
+        const taken: WorkoutExercise = {
+          ...old,
+          id: undefined,
+          clientId: `ex-take-${Date.now()}`,
+          exercise_id: newEx.id,
+          exercise_slug: newEx.slug,
+          exercise_name: newEx.name,
+          primary_muscle: newEx.primary_muscle,
+          secondary_muscles: newEx.secondary_muscles,
+          equipment: newEx.equipment,
+          tracking_type: newEx.tracking_type,
+          image_urls: newEx.image_urls ?? [],
+          notes: null,
+          previous_sets: before_,
+          sets,
+        };
+        const next = w.exercises.slice();
+        next.splice(at, 1, ...(done.length ? [{ ...old, sets: done.map((s, i) => ({ ...s, set_index: i })) }] : []), taken);
+        set({ workout: { ...w, exercises: next.map((x, i) => ({ ...x, order_index: i })) }, setTimer: null });
+        scheduleServerSync(get, set);
+      },
+
       startFromHistory: async (source) => {
         assertNoActiveWorkout(get().workout);
         const data = await openWorkout({ title: source.title });
         if (data.resumed) {
           // Another device has a workout open: show it instead of overwriting its sets.
           const open = ensureClientIds(data.workout);
-          set({ workout: open, onlyHere: false, sheetOpen: true, restTimer: null });
+          set({ workout: open, onlyHere: false, sheetOpen: true, restTimer: null, setTimer: null });
           throw new Error(`"${open.title}" was still in progress, so it was reopened.`);
         }
         const nowTs = Date.now();
@@ -778,6 +910,7 @@ export const useActiveWorkoutStore = create<ActiveWorkoutState>()(
           unsent: data.onlyHere,
           sheetOpen: true,
           restTimer: null,
+          setTimer: null,
           liveBpm: null,
           activeCaloriesKcal: 0,
           heartRateSamples: [],
@@ -842,6 +975,8 @@ export const useActiveWorkoutStore = create<ActiveWorkoutState>()(
           body,
           finishedLocally(w, elapsed, endTime, { samples, activeCalories: activeCals, deviceName, gym })
         );
+        // The plan chose this week's sets; they are no change to the routine
+        if (w.block_week) res.routine_diff_detected = false;
         if (isWearSyncSupported()) {
           void notifyWearWorkoutFinished(w.id);
           void clearWearHeartRateSession();
@@ -851,6 +986,7 @@ export const useActiveWorkoutStore = create<ActiveWorkoutState>()(
           onlyHere: false,
           sheetOpen: false,
           restTimer: null,
+          setTimer: null,
           lastSyncedAt: null,
           liveBpm: null,
           activeCaloriesKcal: 0,
@@ -877,6 +1013,7 @@ export const useActiveWorkoutStore = create<ActiveWorkoutState>()(
           onlyHere: false,
           sheetOpen: false,
           restTimer: null,
+          setTimer: null,
           lastSyncedAt: null,
           liveBpm: null,
           activeCaloriesKcal: 0,
@@ -891,6 +1028,7 @@ export const useActiveWorkoutStore = create<ActiveWorkoutState>()(
           onlyHere: false,
           sheetOpen: false,
           restTimer: null,
+          setTimer: null,
           lastSyncedAt: null,
           liveBpm: null,
           activeCaloriesKcal: 0,
@@ -905,6 +1043,7 @@ export const useActiveWorkoutStore = create<ActiveWorkoutState>()(
         onlyHere: state.onlyHere,
         unsent: state.unsent,
         restTimer: state.restTimer,
+        setTimer: state.setTimer,
         heartRateSamples: state.heartRateSamples,
         activeCaloriesKcal: state.activeCaloriesKcal,
         wearDeviceName: state.wearDeviceName,

@@ -4,8 +4,10 @@ import { ArrowDown, ArrowUp, BedDouble, ChevronDown, ChevronRight, FolderOpen, L
 import { todayIsoDate } from "@anvil/shared";
 import { apiGet } from "../../lib/api";
 import { defaultRotation } from "../../lib/rotation";
-import type { Routine, RoutineFolder, RoutineRotation } from "../../lib/types";
+import { perWeekOf, type BlockState } from "../../lib/block";
+import type { Routine, RoutineFolder, RoutineRotation, TrainingBlock } from "../../lib/types";
 import { useAuthStore } from "../../stores/auth-store";
+import { WeekPicker } from "./WeekPicker";
 import { Button, Label, Modal, SelectNative, cn, useToast } from "../ui/primitives";
 
 function RoutineRow({ r, onAdd, indent }: { r: Routine; onAdd: () => void; indent?: boolean }) {
@@ -31,17 +33,23 @@ export function RotationSetupModal({
   onOpenChange,
   routines,
   current,
+  week = null,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   routines: Routine[];
   current: RoutineRotation | null;
+  /** The week of the plan right now */
+  week?: BlockState | null;
 }) {
   const { toast } = useToast();
   const updatePreferences = useAuthStore((s) => s.updatePreferences);
   const today = todayIsoDate();
   const [slots, setSlots] = useState<Array<string | null>>([]);
   const [reset, setReset] = useState<RoutineRotation["reset"]>({ enabled: false, type: "weekly", weekday: 0, idle_days: 7 });
+  const [weeks, setWeeks] = useState<TrainingBlock["weeks"] | null>(null);
+  const [atWeek, setAtWeek] = useState(0);
+  const [perWeek, setPerWeek] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [openFolders, setOpenFolders] = useState<Record<string, boolean>>({});
 
@@ -57,7 +65,14 @@ export function RotationSetupModal({
     if (!open) return;
     setSlots(current ? current.slots.map((s) => s.routine_id) : []);
     setReset(current?.reset ?? { enabled: false, type: "weekly", weekday: 0, idle_days: 7 });
+    setWeeks(current?.block?.weeks ?? null);
+    setPerWeek(current?.block?.per_week ?? null);
   }, [open, current]);
+  const nowWeek = week?.week ?? 0;
+  useEffect(() => {
+    if (open) setAtWeek(nowWeek);
+  }, [open, nowWeek]);
+  const suggested = slots.length ? perWeekOf(slots.map((routine_id) => ({ routine_id }))) : 3;
 
   const move = (i: number, d: -1 | 1) =>
     setSlots((cur) => {
@@ -82,9 +97,18 @@ export function RotationSetupModal({
     setSaving(true);
     try {
       const base = current ?? defaultRotation([], today);
+      const old = current?.block;
+      const often = perWeek ?? suggested;
+      const block: TrainingBlock | null = !weeks
+        ? null
+        : old && old.weeks === weeks && old.per_week === often && atWeek === nowWeek
+          ? old
+          : { weeks, per_week: often, start_date: today, start_week: atWeek };
+      const sameCycle = current !== null && JSON.stringify(current.slots.map((s) => s.routine_id)) === JSON.stringify(slots);
       // Editing the cycle restarts it at the first slot today so the order shown is the order you follow.
+      // Changing only the weeks or the reset leaves the place in it alone.
       await updatePreferences({
-        routine_rotation: { ...base, slots: slots.map((routine_id) => ({ routine_id })), anchor_date: today, anchor_index: 0, reset },
+        routine_rotation: { ...base, slots: slots.map((routine_id) => ({ routine_id })), ...(sameCycle ? {} : { anchor_date: today, anchor_index: 0 }), reset, block },
       });
       toast("Rotation saved", "success");
       onOpenChange(false);
@@ -195,6 +219,34 @@ export function RotationSetupModal({
             ))}
             {routines.length === 0 && <p className="px-3 py-3 text-xs text-ink-faint">No routines yet. Create some on the Workout page first.</p>}
           </div>
+        </section>
+
+        <section className="space-y-2">
+          <Label>Plan over several weeks</Label>
+          <p className="text-sm text-ink-muted">Gets harder week by week, then gives you an easy week and starts again. Your routines stay as they are.</p>
+          <WeekPicker
+            weeks={weeks}
+            onWeeks={(w) => {
+              setWeeks(w);
+              setAtWeek(0);
+            }}
+            week={weeks ? Math.min(atWeek, weeks - 1) : undefined}
+            onWeek={setAtWeek}
+          />
+          {weeks && (
+            <label className="flex items-center justify-between gap-3 text-sm text-ink">
+              A week is over after
+              <span className="w-36">
+                <SelectNative value={perWeek ?? suggested} onChange={(e) => setPerWeek(Number(e.target.value))}>
+                  {[1, 2, 3, 4, 5, 6, 7].map((n) => (
+                    <option key={n} value={n}>
+                      {n} {n === 1 ? "workout" : "workouts"}
+                    </option>
+                  ))}
+                </SelectNative>
+              </span>
+            </label>
+          )}
         </section>
 
         <section className="space-y-2 rounded-2xl border border-ink/[0.08] p-3">

@@ -562,3 +562,32 @@ export function routineBody(day: FilledDay, name: string, folderId: string | nul
     })),
   };
 }
+
+/** Kinds of equipment there is usually only one of, so a second exercise on it has to wait too. */
+const ONE_OF: KitId[] = ["rack", "smith", "pullup", "dips", "ez"];
+const KIT_FOR: Record<string, KitId> = {
+  barbell: "barbell", trap_bar: "barbell", plate: "barbell", ez_bar: "ez", dumbbell: "dumbbells", kettlebell: "kettlebells",
+  cable: "cables", machine: "machines", smith_machine: "smith", band: "bands", cardio_machine: "cardio",
+};
+
+/**
+ * What to do when the machine is taken: first exercises for the same movement, then others for the
+ * same muscle. Nothing that needs the taken equipment, and nothing already in the workout.
+ */
+export function instead(taken: Pick<Exercise, "slug" | "primary_muscle" | "equipment" | "tracking_type">, all: Exercise[], kit: Set<KitId>, used: Set<string>, max = 6): Exercise[] {
+  const busy = (NEEDS[taken.slug] ?? []).filter((k) => ONE_OF.includes(k));
+  const free = (e: Exercise) => {
+    const needs = NEEDS[e.slug] ?? (KIT_FOR[e.equipment] ? [KIT_FOR[e.equipment]] : []);
+    return e.slug !== taken.slug && !used.has(e.id) && needs.every((k) => kit.has(k)) && !needs.some((k) => busy.includes(k));
+  };
+  const bySlug = new Map(all.map((e) => [e.slug, e]));
+  const same = Object.values(MOVES)
+    .filter((m: string[]) => m.includes(taken.slug))
+    .sort((a: string[], b: string[]) => a.indexOf(taken.slug) - b.indexOf(taken.slug))
+    .flat()
+    .map((s) => bySlug.get(s));
+  const muscle = all
+    .filter((e) => e.primary_muscle === taken.primary_muscle && (e.tracking_type === "duration") === (taken.tracking_type === "duration"))
+    .sort((a, b) => Number(a.equipment === taken.equipment) - Number(b.equipment === taken.equipment) || Number(a.is_custom) - Number(b.is_custom));
+  return [...new Set([...same, ...muscle])].filter((e): e is Exercise => Boolean(e) && free(e!)).slice(0, max);
+}

@@ -127,6 +127,7 @@ export const users = pgTable(
       anchor_date: string;
       anchor_index: number;
       reset: { enabled: boolean; type: "weekly" | "idle"; weekday: number; idle_days: number };
+      block?: { weeks: 4 | 6 | 8; per_week: number; start_date: string; start_week: number } | null;
     } | null>(),
     nutritionTargetMode: text("nutrition_target_mode").notNull().default("split"),
     nutritionProfile: jsonb("nutrition_profile").$type<{

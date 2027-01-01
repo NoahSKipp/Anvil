@@ -232,6 +232,8 @@ export interface Workout {
   exercises: WorkoutExercise[];
   /** Finished offline and not sent yet */
   waiting?: boolean;
+  /** Set on this device when the plan changed the number of sets for this week */
+  block_week?: { kind: "groove" | "build" | "push" | "easy"; week: number; of: number };
 }
 
 export interface FoodItem {
@@ -632,9 +634,19 @@ export interface Challenge extends ChallengeSummary {
   my_rank: number | null;
 }
 
+/** A plan over several weeks; see lib/block.ts */
+export interface TrainingBlock {
+  weeks: 4 | 6 | 8;
+  per_week: number;
+  start_date: string;
+  /** The week start_date belongs to, from 0 */
+  start_week: number;
+}
+
 export interface RoutineRotation {
   slots: Array<{ routine_id: string | null }>;
   anchor_date: string;
   anchor_index: number;
   reset: { enabled: boolean; type: "weekly" | "idle"; weekday: number; idle_days: number };
+  block?: TrainingBlock | null;
 }

@@ -47,6 +47,17 @@ export const RoutineRotationSchema = z.object({
     weekday: z.number().int().min(0).max(6),
     idle_days: z.number().int().min(2).max(30),
   }),
+  /** A plan over several weeks. A week is over once per_week workouts are done. */
+  block: z
+    .object({
+      weeks: z.union([z.literal(4), z.literal(6), z.literal(8)]),
+      per_week: z.number().int().min(1).max(7),
+      start_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      /** The week start_date belongs to, from 0 */
+      start_week: z.number().int().min(0).max(7),
+    })
+    .nullable()
+    .optional(),
 });
 
 export const NutritionTargetModeSchema = z.enum(["same", "split"]);
