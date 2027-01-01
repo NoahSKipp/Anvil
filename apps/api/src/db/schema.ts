@@ -514,6 +514,19 @@ export const routines = pgTable(
   ]
 );
 
+/** A routine that anyone with the link can look at and copy. Without a row it is not shared. */
+export const routineLinks = pgTable(
+  "routine_links",
+  {
+    routineId: uuid("routine_id")
+      .primaryKey()
+      .references(() => routines.id, { onDelete: "cascade" }),
+    token: text("token").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex("routine_links_token_uq").on(table.token)]
+);
+
 export const routineExercises = pgTable(
   "routine_exercises",
   {

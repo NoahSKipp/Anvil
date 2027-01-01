@@ -25,6 +25,7 @@ import { settingsRoutes } from "./routes/settings.js";
 import { exercisesRoutes } from "./routes/exercises.js";
 import { routineFoldersRoutes } from "./routes/routine-folders.js";
 import { routinesRoutes } from "./routes/routines.js";
+import { sharedRoutinesRoutes } from "./routes/shared-routines.js";
 import { workoutsRoutes } from "./routes/workouts.js";
 import { foodsRoutes } from "./routes/foods.js";
 import { recipesRoutes } from "./routes/recipes.js";
@@ -165,6 +166,7 @@ export async function buildApp(options?: { logger?: boolean }): Promise<FastifyI
   await app.register(exercisesRoutes, { prefix: "/api/v1/exercises" });
   await app.register(routineFoldersRoutes, { prefix: "/api/v1/routine-folders" });
   await app.register(routinesRoutes, { prefix: "/api/v1/routines" });
+  await app.register(sharedRoutinesRoutes, { prefix: "/api/v1/shared-routines" });
   await app.register(workoutsRoutes, { prefix: "/api/v1/workouts" });
   await app.register(foodsRoutes, { prefix: "/api/v1/foods" });
   await app.register(recipesRoutes, { prefix: "/api/v1/recipes" });

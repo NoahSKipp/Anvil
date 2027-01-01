@@ -40,6 +40,7 @@ import {
   FolderInput,
   FolderPlus,
   GripVertical,
+  Link2,
   Heart,
   MoreHorizontal,
   Play,
@@ -85,6 +86,7 @@ import {
   cn,
   useToast,
 } from "../components/ui/primitives";
+import { ShareRoutineModal } from "../components/workout/SharedRoutine";
 import { PlanFinder } from "../components/workout/PlanFinder";
 import { RoutineBuilderModal } from "../components/workout/RoutineBuilderModal";
 import { HevyRoutineImportModal } from "../components/workout/HevyRoutineImportModal";
@@ -135,6 +137,7 @@ export function WorkoutPage({
 
   const [builderOpen, setBuilderOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [shareRoutine, setShareRoutine] = useState<Routine | null>(null);
   const [planOpen, setPlanOpen] = useState(false);
   const [editingRoutine, setEditingRoutine] = useState<Routine | null>(null);
   const [defaultFolderId, setDefaultFolderId] = useState<string | null>(null);
@@ -395,6 +398,7 @@ export function WorkoutPage({
           toast(err instanceof Error ? err.message : "Failed to move routine", "error");
         }
       }}
+      onShare={() => setShareRoutine(r)}
       onDuplicate={async () => {
         await apiPost(`/api/v1/routines/${r.id}/duplicate`);
         queryClient.invalidateQueries({ queryKey: ["routines"] });
@@ -1165,6 +1169,7 @@ export function WorkoutPage({
         onSaved={() => queryClient.invalidateQueries({ queryKey: ["routines"] })}
       />
 
+      {shareRoutine && <ShareRoutineModal routine={shareRoutine} onClose={() => setShareRoutine(null)} />}
       <PlanFinder open={planOpen} onOpenChange={setPlanOpen} />
       <HevyRoutineImportModal
         open={importOpen}
@@ -1213,6 +1218,7 @@ function SortableRoutineCard({
   routine: r,
   onStart,
   onEdit,
+  onShare,
   onDuplicate,
   onToggleArchive,
   onDelete,
@@ -1224,6 +1230,7 @@ function SortableRoutineCard({
   routine: Routine;
   onStart: () => void;
   onEdit: () => void;
+  onShare: () => void;
   onDuplicate: () => void;
   onToggleArchive: () => void;
   onDelete: () => void;
@@ -1286,6 +1293,12 @@ function SortableRoutineCard({
                     className="px-3 py-2 rounded-lg cursor-pointer outline-none hover:bg-ink/[0.06] flex items-center gap-2"
                   >
                     <Edit2 className="w-4 h-4" /> Edit Routine
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Item
+                    onSelect={onShare}
+                    className="px-3 py-2 rounded-lg cursor-pointer outline-none hover:bg-ink/[0.06] flex items-center gap-2"
+                  >
+                    <Link2 className="w-4 h-4" /> Share link
                   </DropdownMenu.Item>
                   <DropdownMenu.Item
                     onSelect={onDuplicate}

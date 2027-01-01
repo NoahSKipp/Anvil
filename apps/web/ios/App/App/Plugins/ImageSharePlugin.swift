@@ -9,6 +9,7 @@ class ImageSharePlugin: CAPPlugin, CAPBridgedPlugin {
     let jsName = "ImageShare"
     let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "share", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "shareText", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "targets", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "save", returnType: CAPPluginReturnPromise),
     ]
@@ -30,6 +31,17 @@ class ImageSharePlugin: CAPPlugin, CAPBridgedPlugin {
             sheet.popoverPresentationController?.sourceView = host.view
             sheet.popoverPresentationController?.sourceRect = CGRect(x: host.view.bounds.midX, y: host.view.bounds.maxY - 40, width: 1, height: 1)
             sheet.completionWithItemsHandler = { _, _, _, _ in try? FileManager.default.removeItem(at: file) }
+            host.present(sheet, animated: true) { call.resolve(["ok": true]) }
+        }
+    }
+
+    @objc func shareText(_ call: CAPPluginCall) {
+        guard let text = call.getString("text"), !text.isEmpty else { return call.reject("Nothing to share") }
+        DispatchQueue.main.async {
+            guard let host = self.bridge?.viewController else { return call.reject("Could not open the share sheet") }
+            let sheet = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+            sheet.popoverPresentationController?.sourceView = host.view
+            sheet.popoverPresentationController?.sourceRect = CGRect(x: host.view.bounds.midX, y: host.view.bounds.maxY - 40, width: 1, height: 1)
             host.present(sheet, animated: true) { call.resolve(["ok": true]) }
         }
     }

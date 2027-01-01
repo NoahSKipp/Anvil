@@ -51,6 +51,8 @@ import { FoodSearchModal } from "./components/nutrition/FoodSearchModal";
 import { AiMealParserModal } from "./components/nutrition/AiMealParserModal";
 import { BarcodeScannerModal } from "./components/nutrition/BarcodeScannerModal";
 import { FoodDetailModal } from "./components/nutrition/FoodDetailModal";
+import { SharedRoutineModal, SharedRoutinePage } from "./components/workout/SharedRoutine";
+import { useSharedRoutine } from "./lib/shared-routine";
 import { OfflineNotice } from "./components/layout/OfflineNotice";
 import { OfflineError } from "./lib/offline/connection";
 import { useOfflineSync } from "./lib/offline/use-offline-sync";
@@ -90,6 +92,8 @@ function AnvilApp() {
   const lastExitPressRef = useRef<number>(0);
 
   const [detailExerciseId, setDetailExerciseId] = useState<string | null>(null);
+  const sharedRoutine = useSharedRoutine((s) => s.token);
+  const [signInForRoutine, setSignInForRoutine] = useState(false);
   const [detailFood, setDetailFood] = useState<FoodItem | null>(null);
   const [quickActionOpen, setQuickActionOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -618,7 +622,7 @@ function AnvilApp() {
   }
 
   if (!user) {
-    return <AuthPage />;
+    return sharedRoutine && !signInForRoutine ? <SharedRoutinePage token={sharedRoutine} onSignIn={() => setSignInForRoutine(true)} /> : <AuthPage />;
   }
 
   if (user.onboarding_done === false) {
@@ -709,6 +713,7 @@ function AnvilApp() {
         }}
       />
       <YearReviewStory />
+      {sharedRoutine && <SharedRoutineModal token={sharedRoutine} onAdded={() => navigateTab("workout")} />}
 
       <QuickActionSheet
         open={quickActionOpen}

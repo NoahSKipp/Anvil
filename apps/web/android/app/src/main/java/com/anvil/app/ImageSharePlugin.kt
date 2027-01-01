@@ -106,6 +106,18 @@ class ImageSharePlugin : Plugin() {
     }
 
     @PluginMethod
+    fun shareText(call: PluginCall) {
+        val text = call.getString("text")
+        if (text.isNullOrEmpty()) {
+            call.reject("Nothing to share")
+            return
+        }
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+        context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        call.resolve(JSObject().put("ok", true))
+    }
+
+    @PluginMethod
     fun save(call: PluginCall) {
         val b64 = call.getString("base64")
         if (b64.isNullOrEmpty()) {

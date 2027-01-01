@@ -25,10 +25,11 @@ import {
   workoutSets,
 } from "../db/schema.js";
 import { addDaysIsoDate, PhotoDataUrlSchema } from "@anvil/shared";
-import { getDb } from "../db/client.js";
+import { getDb, type Database } from "../db/client.js";
 import { limit } from "../services/rate-limit.js";
 import { currentBreak, serializeBreak } from "../services/breaks.js";
 import { daySpan, localToday, userToday, workoutDay } from "../services/local-day.js";
+import { ownExercise } from "../services/custom-exercises.js";
 import { notify } from "../services/notifications.js";
 import { buildExerciseTimeline } from "../services/workout-telemetry.js";
 import { computeRanks } from "../services/ranks.js";
@@ -1124,7 +1125,7 @@ export const socialRoutes: FastifyPluginAsync = async (fastify) => {
             .insert(routineExercises)
             .values({
               routineId: r.id,
-              exerciseId: we.exerciseId,
+              exerciseId: await ownExercise(tx as unknown as Database, me, we.exerciseId),
               orderIndex: i,
               supersetId: we.supersetId,
               restSeconds: we.restSeconds,

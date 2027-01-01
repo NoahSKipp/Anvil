@@ -10,6 +10,7 @@ export interface ShareTarget {
 
 interface ImageSharePlugin {
   share(opts: { base64: string; filename: string; text?: string; target?: string }): Promise<{ ok: boolean }>;
+  shareText(opts: { text: string }): Promise<{ ok: boolean }>;
   targets(): Promise<{ apps: ShareTarget[] }>;
   save(opts: { base64: string; filename: string }): Promise<{ ok: boolean; location?: string }>;
 }
@@ -44,4 +45,17 @@ export async function nativeShareImage(blob: Blob, filename: string, text: strin
 export async function nativeSaveImage(blob: Blob, filename: string): Promise<string> {
   const res = await Native.save({ base64: await toBase64(blob), filename });
   return res.location ?? "Pictures/Anvil";
+}
+
+/** Opens the share sheet with a text or link. False when there is none here. */
+export async function shareLink(text: string): Promise<boolean> {
+  try {
+    if (hasNativeImageShare()) await Native.shareText({ text });
+    else if (navigator.share) await navigator.share({ text });
+    else return false;
+    return true;
+  } catch (err) {
+    // Closing the sheet is fine
+    return err instanceof DOMException && err.name === "AbortError";
+  }
 }

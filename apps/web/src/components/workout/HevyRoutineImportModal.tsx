@@ -8,6 +8,7 @@ import {
   Upload,
 } from "lucide-react";
 import { apiPost } from "../../lib/api";
+import { routineTokenIn, useSharedRoutine } from "../../lib/shared-routine";
 import { Badge, Button, Input, Label, Modal, Textarea, cn, useToast } from "../ui/primitives";
 
 interface HevyRoutineImportSummary {
@@ -52,7 +53,7 @@ export function HevyRoutineImportModal({
   const { toast } = useToast();
   const fileRef = useRef<HTMLInputElement | null>(null);
 
-  const [tab, setTab] = useState<"api" | "csv" | "text">("api");
+  const [tab, setTab] = useState<"api" | "csv" | "text">("text");
   const [busy, setBusy] = useState(false);
   const [summary, setSummary] = useState<HevyRoutineImportSummary | null>(null);
 
@@ -162,6 +163,13 @@ export function HevyRoutineImportModal({
   const handleTextImport = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!pasteText.trim()) return;
+    const shared = routineTokenIn(pasteText);
+    if (shared) {
+      setPasteText("");
+      resetAndClose(false);
+      useSharedRoutine.getState().open(shared);
+      return;
+    }
     setBusy(true);
     try {
       const res = await apiPost<HevyRoutineImportSummary>("/api/v1/routines/import/hevy-text", {
@@ -187,8 +195,8 @@ export function HevyRoutineImportModal({
     <Modal
       open={open}
       onOpenChange={resetAndClose}
-      title="Import Routines from Hevy"
-      description="Bring in your own routines using your Hevy API key, a workout_data.csv export, or pasted text. Anvil is not affiliated with Hevy."
+      title="Import routines"
+      description="Paste a link someone shared from Anvil, or bring your routines over from Hevy with an API key, a workout_data.csv export or pasted text. Anvil is not affiliated with Hevy."
       maxWidth="max-w-xl"
       fullScreenMobile
     >
@@ -196,7 +204,7 @@ export function HevyRoutineImportModal({
         <div className="space-y-4">
           <div className="flex items-center gap-2 text-sm text-success font-medium">
             <CheckCircle2 className="w-5 h-5 shrink-0" />
-            Hevy routine import complete!
+            Import complete
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
             <div className="rounded-xl bg-well border border-ink/[0.06] p-3">
@@ -238,9 +246,9 @@ export function HevyRoutineImportModal({
         <div className="space-y-4">
           <div className="grid grid-cols-3 gap-1 rounded-xl bg-well p-1 border border-ink/[0.06]">
             {[
-              { id: "api", label: "Hevy API Key", icon: KeyRound },
-              { id: "csv", label: "From CSV", icon: FileSpreadsheet },
-              { id: "text", label: "Paste / Link", icon: ClipboardPaste },
+              { id: "text", label: "Link or text", icon: ClipboardPaste },
+              { id: "api", label: "Hevy key", icon: KeyRound },
+              { id: "csv", label: "Hevy CSV", icon: FileSpreadsheet },
             ].map((item) => {
               const Icon = item.icon;
               return (
@@ -250,7 +258,7 @@ export function HevyRoutineImportModal({
                   onClick={() => setTab(item.id as typeof tab)}
                   className={cn(
                     "py-2 px-1.5 text-xs sm:text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 cursor-pointer transition-colors",
-                    tab === item.id ? "bg-primary text-on-primary" : "text-ink-muted hover:text-on-primary"
+                    tab === item.id ? "bg-primary text-on-primary" : "text-ink-muted hover:text-ink"
                   )}
                 >
                   <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -414,15 +422,7 @@ export function HevyRoutineImportModal({
           {tab === "text" && (
             <form onSubmit={(e) => void handleTextImport(e)} className="space-y-3.5">
               <div>
-                <Label>Folder Name (optional)</Label>
-                <Input
-                  value={textFolderName}
-                  onChange={(e) => setTextFolderName(e.target.value)}
-                  placeholder="Imported from Hevy"
-                />
-              </div>
-              <div>
-                <Label>Paste Hevy Share Text, Routine JSON, or URL</Label>
+                <Label>Anvil link, or Hevy share text, routine JSON or URL</Label>
                 <Textarea
                   rows={7}
                   value={pasteText}
@@ -432,8 +432,16 @@ export function HevyRoutineImportModal({
                   required
                 />
               </div>
+              <div>
+                <Label>Folder (for Hevy routines)</Label>
+                <Input
+                  value={textFolderName}
+                  onChange={(e) => setTextFolderName(e.target.value)}
+                  placeholder="Imported from Hevy"
+                />
+              </div>
               <Button type="submit" className="w-full" disabled={busy || pasteText.trim().length < 3}>
-                {busy ? "Parsing & Importing..." : "Parse & Import Routine"}
+                {busy ? "Importing..." : "Continue"}
               </Button>
             </form>
           )}

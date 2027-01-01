@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import type { FastifyPluginAsync } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
@@ -14,6 +15,7 @@ import {
   exercises,
   routineExercises,
   routineFolders,
+  routineLinks,
   routineSets,
   routines,
 } from "../db/schema.js";
@@ -159,6 +161,54 @@ export async function hydrateRoutines(db: Database, routineRows: (typeof routine
       exercises: exList,
     };
   });
+}
+
+type HydratedRoutine = Awaited<ReturnType<typeof hydrateRoutines>>[number];
+
+/** Saves a routine once more, for this or another person. */
+export async function copyRoutine(
+  tx: Database,
+  source: Pick<HydratedRoutine, "name" | "notes" | "exercises">,
+  to: { userId: string; folderId?: string | null; sortOrder?: number }
+) {
+  const [routine] = await tx
+    .insert(routines)
+    .values({ userId: to.userId, folderId: to.folderId ?? null, name: source.name, notes: source.notes, sortOrder: to.sortOrder ?? 0 })
+    .returning();
+  for (let i = 0; i < source.exercises.length; i++) {
+    const ex = source.exercises[i];
+    const [re] = await tx
+      .insert(routineExercises)
+      .values({ routineId: routine.id, exerciseId: ex.exercise_id, orderIndex: i, supersetId: ex.superset_id, restSeconds: ex.rest_seconds, notes: ex.notes })
+      .returning();
+    if (ex.sets.length === 0) continue;
+    await tx.insert(routineSets).values(
+      ex.sets.map((s) => ({
+        routineExerciseId: re.id,
+        setIndex: s.set_index,
+        setType: s.set_type,
+        targetWeightKg: s.target_weight_kg,
+        targetReps: s.target_reps,
+        targetRepsMin: s.target_reps_min,
+        targetRepsMax: s.target_reps_max,
+        targetDistanceKm: s.target_distance_km,
+        targetDurationSeconds: s.target_duration_seconds,
+        targetRpe: s.target_rpe,
+      }))
+    );
+  }
+  return routine;
+}
+
+/** Their routine with this id and the link it is shared by. */
+async function ownRoutineLink(userId: string, id: string) {
+  const [row] = await getDb()
+    .select({ id: routines.id, token: routineLinks.token })
+    .from(routines)
+    .leftJoin(routineLinks, eq(routineLinks.routineId, routines.id))
+    .where(and(eq(routines.id, id), eq(routines.userId, userId)))
+    .limit(1);
+  return row;
 }
 
 export const routinesRoutes: FastifyPluginAsync = async (fastify) => {
@@ -454,56 +504,44 @@ export const routinesRoutes: FastifyPluginAsync = async (fastify) => {
       }
       const [source] = await hydrateRoutines(db, [existing]);
 
-      const copy = await db.transaction(async (tx) => {
-        const [newRoutine] = await tx
-          .insert(routines)
-          .values({
-            userId: request.auth.userId,
-            folderId: existing.folderId,
-            name: `${existing.name} (Copy)`,
-            notes: existing.notes,
-            sortOrder: existing.sortOrder + 1,
-          })
-          .returning();
-
-        for (let i = 0; i < source.exercises.length; i++) {
-          const ex = source.exercises[i];
-          const [re] = await tx
-            .insert(routineExercises)
-            .values({
-              routineId: newRoutine.id,
-              exerciseId: ex.exercise_id,
-              orderIndex: i,
-              supersetId: ex.superset_id,
-              restSeconds: ex.rest_seconds,
-              notes: ex.notes,
-            })
-            .returning();
-
-          if (ex.sets.length > 0) {
-            await tx.insert(routineSets).values(
-              ex.sets.map((s) => ({
-                routineExerciseId: re.id,
-                setIndex: s.set_index,
-                setType: s.set_type,
-                targetWeightKg: s.target_weight_kg,
-                targetReps: s.target_reps,
-                targetRepsMin: s.target_reps_min,
-                targetRepsMax: s.target_reps_max,
-                targetDistanceKm: s.target_distance_km,
-                targetDurationSeconds: s.target_duration_seconds,
-                targetRpe: s.target_rpe,
-              }))
-            );
-          }
-        }
-        return newRoutine;
-      });
+      const copy = await db.transaction((tx) =>
+        copyRoutine(
+          tx as unknown as Database,
+          { ...source, name: `${existing.name} (Copy)` },
+          { userId: request.auth.userId, folderId: existing.folderId, sortOrder: existing.sortOrder + 1 }
+        )
+      );
 
       const [hydrated] = await hydrateRoutines(db, [copy]);
       return reply.code(201).send({ routine: hydrated });
     }
   );
+
+  for (const method of ["GET", "POST", "DELETE"] as const) {
+    app.route({
+      method,
+      url: "/:id/link",
+      preHandler: [app.authenticate([method === "GET" ? "routines:read" : "routines:write"])],
+      schema: {
+        tags: ["Routines"],
+        summary: { GET: "The link a routine is shared by, if any", POST: "Share a routine by link", DELETE: "Stop sharing; the link no longer works" }[method],
+        security: [{ bearerAuth: [] }],
+        params: z.object({ id: z.uuid() }),
+      },
+      handler: async (request, reply) => {
+        const db = getDb();
+        const row = await ownRoutineLink(request.auth.userId, request.params.id);
+        if (!row) return reply.code(404).send({ error: "not_found", message: "Routine not found." });
+        if (method === "GET") return { token: row.token };
+        if (method === "DELETE") {
+          await db.delete(routineLinks).where(eq(routineLinks.routineId, row.id));
+          return { token: null };
+        }
+        if (!row.token) await db.insert(routineLinks).values({ routineId: row.id, token: crypto.randomBytes(18).toString("base64url") }).onConflictDoNothing();
+        return { token: (await ownRoutineLink(request.auth.userId, row.id))?.token ?? null };
+      },
+    });
+  }
 
   app.patch(
     "/:id/archive",

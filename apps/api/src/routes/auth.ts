@@ -21,6 +21,7 @@ import { MailError, getMailSettings, sendMail, type Message } from "../services/
 import { getAuthMethods } from "../services/auth-methods.js";
 import { GOOGLE_ISSUER, googleProfile, signInWithGoogle } from "../services/google-auth.js";
 import { newAccountIsAdmin } from "../services/admin-rights.js";
+import { handOverExercises } from "../services/custom-exercises.js";
 import { createUser } from "../services/new-user.js";
 import { clientKey, forget, hit, isOver, limit, tooMany } from "../services/rate-limit.js";
 import { endAllSessions, startSession } from "../services/session.js";
@@ -939,6 +940,7 @@ export const authRoutes: FastifyPluginAsync = async (fastify) => {
       // Order matters: workout/routine rows reference exercises with RESTRICT,
       // so they must go before the user's custom exercises and the user row.
       await db.transaction(async (tx) => {
+        await handOverExercises(tx as unknown as Database, user.id);
         await tx.delete(workouts).where(eq(workouts.userId, user.id));
         await tx.delete(routines).where(eq(routines.userId, user.id));
         await tx.delete(exercises).where(eq(exercises.userId, user.id));
