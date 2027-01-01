@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { changesOf } from "./changes.js";
 import {
   ActiveDayTypeSchema,
   DayTypeSchema,
@@ -86,7 +87,7 @@ export const CreateFoodSchema = z.object({
   is_favorite: z.boolean().optional(),
 });
 
-export const UpdateFoodSchema = CreateFoodSchema.partial();
+export const UpdateFoodSchema = changesOf(CreateFoodSchema);
 
 export const RecipeIngredientInputSchema = z.object({
   food_id: z.string(),
@@ -103,7 +104,7 @@ export const CreateRecipeSchema = z.object({
   ingredients: z.array(RecipeIngredientInputSchema).min(1).max(200),
 });
 
-export const UpdateRecipeSchema = CreateRecipeSchema.partial();
+export const UpdateRecipeSchema = changesOf(CreateRecipeSchema);
 
 export const NutritionLogEntryInputSchema = z.object({
   id: ClientIdSchema.optional(),

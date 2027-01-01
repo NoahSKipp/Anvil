@@ -19,6 +19,7 @@ import { DayPicker } from "./DayPicker";
 import { MealSlotChips } from "./MealSlotChips";
 import { ApiError, apiGet, apiPost } from "../../lib/api";
 import { CommunityFoodModal } from "./CommunityFoodModal";
+import { PortionSize } from "./PortionSize";
 import { haptic } from "../../lib/haptics";
 import { maybeAutoWriteNutrition } from "../../lib/health-connect";
 import type { FoodItem } from "../../lib/types";
@@ -771,6 +772,15 @@ export function BarcodeScannerModal({
                 />
               )}
             </div>
+
+            <PortionSize
+              food={foundFood}
+              onChange={(f) => {
+                setFoundFood(f);
+                setGramsVal(String(f.serving_size));
+                setMeasureMode("servings");
+              }}
+            />
 
             <div className="grid grid-cols-4 gap-2 text-center">
               <div className="rounded-lg bg-surface p-2">

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { changesOf } from "./changes.js";
 import { ClientIdSchema, ClientTimeSchema } from "./nutrition.js";
 import { PhotoDataUrlSchema } from "./auth.js";
 import {
@@ -20,7 +21,7 @@ export const CreateExerciseSchema = z.object({
   image_urls: z.array(z.string().url().max(500).regex(/^https?:\/\//)).max(6).optional(),
 });
 
-export const UpdateExerciseSchema = CreateExerciseSchema.partial();
+export const UpdateExerciseSchema = changesOf(CreateExerciseSchema);
 
 export const CreateRoutineFolderSchema = z.object({
   name: z.string().min(1).max(120),

@@ -5,7 +5,7 @@ import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { LoginSchema, RegisterSchema, UpdateProfileSchema } from "@anvil/shared";
 import { getDb, type Database } from "../db/client.js";
-import { apiKeys, exercises, routines, users, workouts } from "../db/schema.js";
+import { apiKeys, exercises, recipes, routines, users, workouts } from "../db/schema.js";
 import { getConfig } from "../config.js";
 import { decryptSecret, encryptSecret, hashPassword, verifyLogin, verifyPassword } from "../services/crypto.js";
 import {
@@ -938,9 +938,10 @@ export const authRoutes: FastifyPluginAsync = async (fastify) => {
       }
 
       // Order matters: workout/routine rows reference exercises with RESTRICT,
-      // so they must go before the user's custom exercises and the user row.
+      // so they must go before the user's custom exercises and the user row. Recipes and own foods likewise.
       await db.transaction(async (tx) => {
         await handOverExercises(tx as unknown as Database, user.id);
+        await tx.delete(recipes).where(eq(recipes.userId, user.id));
         await tx.delete(workouts).where(eq(workouts.userId, user.id));
         await tx.delete(routines).where(eq(routines.userId, user.id));
         await tx.delete(exercises).where(eq(exercises.userId, user.id));

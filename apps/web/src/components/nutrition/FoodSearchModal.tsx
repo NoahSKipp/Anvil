@@ -5,7 +5,9 @@ import type { MealSlot } from "@anvil/shared";
 import { apiDelete, apiGet, apiPost, apiPut } from "../../lib/api";
 import { useConnection } from "../../lib/offline/connection";
 import { maybeAutoWriteNutrition } from "../../lib/health-connect";
+import { forPortion } from "../../lib/portion";
 import type { FoodItem, Recipe } from "../../lib/types";
+import { PortionSize } from "./PortionSize";
 import { Badge, Button, Input, Label, Modal, SelectNative, cn, useToast } from "../ui/primitives";
 import { FoodDetailModal } from "./FoodDetailModal";
 import { dayNote } from "../../lib/viewed-day";
@@ -62,6 +64,7 @@ export function FoodSearchModal({
   const [cfBrand, setCfBrand] = useState("");
   const [cfSize, setCfSize] = useState("100");
   const [cfUnit, setCfUnit] = useState("g");
+  const [cfPortion, setCfPortion] = useState("");
   const [cfCal, setCfCal] = useState("0");
   const [cfPro, setCfPro] = useState("0");
   const [cfCarb, setCfCarb] = useState("0");
@@ -146,21 +149,30 @@ export function FoodSearchModal({
   });
 
   const createCustomFoodMutation = useMutation({
-    mutationFn: () =>
-      apiPost<{ food: FoodItem }>("/api/v1/foods", {
+    mutationFn: () => {
+      const per = Number(cfSize) > 0 ? Number(cfSize) : 100;
+      const portion = Number(cfPortion) > 0 ? Number(cfPortion) : per;
+      return apiPost<{ food: FoodItem }>("/api/v1/foods", {
         name: cfName.trim(),
         brand: cfBrand.trim() || null,
-        serving_size: Number(cfSize) || 100,
+        serving_size: portion,
         serving_unit: cfUnit.trim() || "g",
-        calories_kcal: Number(cfCal) || 0,
-        protein_g: Number(cfPro) || 0,
-        carbs_g: Number(cfCarb) || 0,
-        fat_g: Number(cfFat) || 0,
-        fiber_g: Number(cfFiber) || 0,
-        sugar_g: Number(cfSugar) || 0,
-        sodium_mg: Number(cfSodium) || 0,
+        ...forPortion(
+          {
+            calories_kcal: Number(cfCal) || 0,
+            protein_g: Number(cfPro) || 0,
+            carbs_g: Number(cfCarb) || 0,
+            fat_g: Number(cfFat) || 0,
+            fiber_g: Number(cfFiber) || 0,
+            sugar_g: Number(cfSugar) || 0,
+            sodium_mg: Number(cfSodium) || 0,
+          },
+          per,
+          portion
+        ),
         image_url: cfImageUrl.trim() || null,
-      }),
+      });
+    },
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ["foods-search"] });
       toast(`Created "${res.food.name}"`, "success");
@@ -172,6 +184,7 @@ export function FoodSearchModal({
       setCfName("");
       setCfBrand("");
       setCfImageUrl("");
+      setCfPortion("");
     },
     onError: (err: Error) => toast(err.message, "error"),
   });
@@ -332,6 +345,15 @@ export function FoodSearchModal({
                 </button>
               </div>
             )}
+
+            <PortionSize
+              food={selectedFood}
+              onChange={(f) => {
+                setSelectedFood(f);
+                setGramsVal(String(f.serving_size));
+                setMeasureMode("servings");
+              }}
+            />
 
             {supportsGrams && measureMode === "grams" ? (
               <div className="grid grid-cols-2 gap-3">
@@ -716,7 +738,7 @@ export function FoodSearchModal({
             </div>
             <div className="grid grid-cols-3 gap-2">
               <div>
-                <Label>Serving Size</Label>
+                <Label>Values for</Label>
                 <Input type="number" step="any" value={cfSize} onChange={(e) => setCfSize(e.target.value)} />
               </div>
               <div>
@@ -735,6 +757,10 @@ export function FoodSearchModal({
               <div><Label>Fiber (g)</Label><Input type="number" step="any" value={cfFiber} onChange={(e) => setCfFiber(e.target.value)} /></div>
               <div><Label>Sugar (g)</Label><Input type="number" step="any" value={cfSugar} onChange={(e) => setCfSugar(e.target.value)} /></div>
               <div><Label>Sodium (mg)</Label><Input type="number" step="any" value={cfSodium} onChange={(e) => setCfSodium(e.target.value)} /></div>
+            </div>
+            <div>
+              <Label>One serving is ({cfUnit.trim() || "g"})</Label>
+              <Input type="number" step="any" min="0" inputMode="decimal" value={cfPortion} onChange={(e) => setCfPortion(e.target.value)} placeholder={cfSize || "100"} />
             </div>
             <div>
               <Label>Image URL (optional)</Label>

@@ -3,7 +3,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, Pencil, Plus, Star, Utensils } from "lucide-react";
 import { todayIsoDate, type MealSlot } from "@anvil/shared";
 import { dayNote } from "../../lib/viewed-day";
+import { forPortion, labelAmount, saveFood } from "../../lib/portion";
 import { DayPicker } from "./DayPicker";
+import { PortionSize } from "./PortionSize";
 import { apiGet, apiPost, apiPut } from "../../lib/api";
 import { maybeAutoWriteNutrition } from "../../lib/health-connect";
 import type { FoodItem } from "../../lib/types";
@@ -64,7 +66,7 @@ export function FoodDetailModal({
 
   const [corrected, setCorrected] = useState<FoodItem | null>(null);
   const [fixing, setFixing] = useState(false);
-  const [fix, setFix] = useState({ size: "", unit: "g", kcal: "", p: "", c: "", f: "" });
+  const [fix, setFix] = useState({ per: "", size: "", unit: "g", kcal: "", p: "", c: "", f: "" });
   const [savingFix, setSavingFix] = useState(false);
   const food = corrected ?? data?.food ?? initialFood ?? null;
 
@@ -75,13 +77,17 @@ export function FoodDetailModal({
 
   const openFix = () => {
     if (!food) return;
+    const per = labelAmount(food);
+    const v = forPortion(food, food.serving_size, per);
+    const show = (n: number) => String(Math.round(n * 100) / 100);
     setFix({
+      per: String(per),
       size: String(food.serving_size),
       unit: food.serving_unit,
-      kcal: String(Math.round(food.calories_kcal * 10) / 10),
-      p: String(Math.round(food.protein_g * 10) / 10),
-      c: String(Math.round(food.carbs_g * 10) / 10),
-      f: String(Math.round(food.fat_g * 10) / 10),
+      kcal: show(v.calories_kcal),
+      p: show(v.protein_g),
+      c: show(v.carbs_g),
+      f: show(v.fat_g),
     });
     setFixing(true);
   };
@@ -89,25 +95,32 @@ export function FoodDetailModal({
   const saveFix = async () => {
     if (!food) return;
     const size = parseFloat(fix.size);
-    if (!(size > 0)) {
-      toast("Enter a serving size above 0.", "error");
+    const per = parseFloat(fix.per);
+    if (!(size > 0) || !(per > 0)) {
+      toast("Enter sizes above 0.", "error");
       return;
     }
     setSavingFix(true);
     try {
-      const res = await apiPost<{ food: FoodItem }>(`/api/v1/foods/${food.id}/correct`, {
+      const saved = await saveFood(food.id, {
         serving_size: size,
         serving_unit: fix.unit.trim() || "g",
-        calories_kcal: parseFloat(fix.kcal) || 0,
-        protein_g: parseFloat(fix.p) || 0,
-        carbs_g: parseFloat(fix.c) || 0,
-        fat_g: parseFloat(fix.f) || 0,
+        ...forPortion(
+          {
+            calories_kcal: parseFloat(fix.kcal) || 0,
+            protein_g: parseFloat(fix.p) || 0,
+            carbs_g: parseFloat(fix.c) || 0,
+            fat_g: parseFloat(fix.f) || 0,
+          },
+          per,
+          size
+        ),
       });
-      setCorrected(res.food);
+      setCorrected(saved);
       setFixing(false);
       setQty("1");
       setMeasureMode("servings");
-      setGramsVal(String(res.food.serving_size));
+      setGramsVal(String(saved.serving_size));
       queryClient.invalidateQueries({ queryKey: ["foods-search"] });
       toast("Saved. Your corrected values will be used from now on.", "success");
     } catch (err) {
@@ -358,6 +371,7 @@ export function FoodDetailModal({
                 </div>
               )}
             </div>
+            <PortionSize food={food} onChange={setCorrected} />
             {mode === "log" && onDateChange && <DayPicker value={loggedDate} onChange={onDateChange} />}
           </div>
 
@@ -366,13 +380,12 @@ export function FoodDetailModal({
             <div className="rounded-2xl bg-well border border-ink/[0.08] p-4 space-y-3">
               <div className="text-sm font-semibold text-ink">Correct this food</div>
               <p className="text-xs text-ink-faint">
-                Values are per serving. Fixed values are saved to your account and used whenever you
-                log or scan this product.
+                Copy the values from the label. One serving is worked out from them.
               </p>
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <Label>Serving size</Label>
-                  <Input type="number" inputMode="decimal" value={fix.size} onChange={(e) => setFix({ ...fix, size: e.target.value })} className="font-mono" />
+                  <Label>Values are for</Label>
+                  <Input type="number" inputMode="decimal" step="any" value={fix.per} onChange={(e) => setFix({ ...fix, per: e.target.value })} className="font-mono" />
                 </div>
                 <div>
                   <Label>Unit</Label>
@@ -393,6 +406,10 @@ export function FoodDetailModal({
                 <div>
                   <Label>Fat (g)</Label>
                   <Input type="number" inputMode="decimal" value={fix.f} onChange={(e) => setFix({ ...fix, f: e.target.value })} className="font-mono" />
+                </div>
+                <div className="col-span-2">
+                  <Label>One serving is ({fix.unit.trim() || "g"})</Label>
+                  <Input type="number" inputMode="decimal" step="any" value={fix.size} onChange={(e) => setFix({ ...fix, size: e.target.value })} className="font-mono" />
                 </div>
               </div>
               <div className="flex justify-end gap-2">

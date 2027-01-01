@@ -4,7 +4,7 @@ import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { CreateFoodSchema, UpdateFoodSchema } from "@anvil/shared";
 import { getDb } from "../db/client.js";
-import { foods, nutritionLogs, users } from "../db/schema.js";
+import { foods, nutritionLogs, recipeIngredients, users } from "../db/schema.js";
 import {
   cacheExternalFoods,
   lookupOpenFoodFactsBarcode,
@@ -479,9 +479,29 @@ export const foodsRoutes: FastifyPluginAsync = async (fastify) => {
         servingLabel: null,
         updatedAt: new Date(),
       };
+      // A new size in the same unit is another portion of the same food: what the request
+      // does not carry grows with it, and recipes keep their amounts.
+      const growth = (f: typeof foods.$inferSelect) =>
+        f.servingSize > 0 && f.servingUnit.toLowerCase() === values.servingUnit.toLowerCase() ? values.servingSize / f.servingSize : 1;
+      const minor = (f: typeof foods.$inferSelect) => ({
+        fiberG: f.fiberG * growth(f),
+        sugarG: f.sugarG * growth(f),
+        sodiumMg: f.sodiumMg * growth(f),
+      });
+      const change = (f: typeof foods.$inferSelect) =>
+        db.transaction(async (tx) => {
+          if (growth(f) !== 1) {
+            await tx
+              .update(recipeIngredients)
+              .set({ servingsCount: sql`${recipeIngredients.servingsCount} / ${growth(f)}::float8` })
+              .where(eq(recipeIngredients.foodId, f.id));
+          }
+          const [updated] = await tx.update(foods).set({ ...values, ...minor(f) }).where(eq(foods.id, f.id)).returning();
+          return updated;
+        });
       const own = src.userId === uid || (src.source === "community" && src.createdBy === uid);
       if (own) {
-        const [updated] = await db.update(foods).set(values).where(eq(foods.id, src.id)).returning();
+        const updated = await change(src);
         return reply.send({ food: serializeFood(updated), copied: false });
       }
       // Reuse an existing personal correction of the same product if there is one
@@ -493,7 +513,7 @@ export const foodsRoutes: FastifyPluginAsync = async (fastify) => {
             .limit(1)
         : [];
       if (mine) {
-        const [updated] = await db.update(foods).set(values).where(eq(foods.id, mine.id)).returning();
+        const updated = await change(mine);
         return reply.send({ food: serializeFood(updated), copied: true });
       }
       const [created] = await db
@@ -502,12 +522,11 @@ export const foodsRoutes: FastifyPluginAsync = async (fastify) => {
           ...values,
           userId: uid,
           source: "custom",
+          isFavorite: (await withFavorites(uid, [src]))[0].isFavorite,
           barcode: src.barcode,
           name: src.name,
           brand: src.brand,
-          fiberG: src.fiberG,
-          sugarG: src.sugarG,
-          sodiumMg: src.sodiumMg,
+          ...minor(src),
           imageUrl: src.imageUrl,
           nutriscoreGrade: src.nutriscoreGrade,
           ingredientsText: src.ingredientsText,

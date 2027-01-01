@@ -54,6 +54,16 @@ describe("DELETE /api/v1/auth/me (account deletion)", () => {
     const exerciseId = custom.json().exercise?.id ?? custom.json().id;
     expect(exerciseId).toBeTruthy();
 
+    // So does a recipe made from an own food
+    const food = (await app.inject({ method: "POST", url: "/api/v1/foods", headers: auth, payload: { name: "Own rice" } })).json().food;
+    const recipe = await app.inject({
+      method: "POST",
+      url: "/api/v1/recipes",
+      headers: auth,
+      payload: { name: "Rice bowl", ingredients: [{ food_id: food.id }] },
+    });
+    expect(recipe.statusCode).toBe(201);
+
     const started = await app.inject({
       method: "POST",
       url: "/api/v1/workouts/active",

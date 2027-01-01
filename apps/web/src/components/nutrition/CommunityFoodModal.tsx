@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Camera, X } from "lucide-react";
 import { ApiError, apiPost } from "../../lib/api";
+import { forPortion } from "../../lib/portion";
 import type { FoodItem } from "../../lib/types";
 import { ImageCropModal } from "../ui/ImageCropModal";
 import { Button, Input, Label, Modal, SegmentedTabs, useToast } from "../ui/primitives";
@@ -33,6 +34,7 @@ export function CommunityFoodModal({
   const [fiber, setFiber] = useState("");
   const [sugar, setSugar] = useState("");
   const [salt, setSalt] = useState("");
+  const [portion, setPortion] = useState("");
   const [saving, setSaving] = useState(false);
 
   const reset = () => {
@@ -46,6 +48,7 @@ export function CommunityFoodModal({
     setFiber("");
     setSugar("");
     setSalt("");
+    setPortion("");
   };
 
   const [cropping, setCropping] = useState<File | null>(null);
@@ -63,21 +66,28 @@ export function CommunityFoodModal({
       return;
     }
     setSaving(true);
+    const size = num(portion) || 100;
     try {
       const res = await apiPost<{ food: FoodItem }>("/api/v1/foods/community", {
         barcode,
         name: name.trim(),
         brand: brand.trim() || null,
-        serving_size: 100,
+        serving_size: size,
         serving_unit: unit,
-        calories_kcal: num(kcal),
-        protein_g: num(protein),
-        carbs_g: num(carbs),
-        fat_g: num(fat),
-        fiber_g: num(fiber),
-        sugar_g: num(sugar),
-        // Labels list salt; sodium = salt / 2.5
-        sodium_mg: Math.round(num(salt) * 400),
+        ...forPortion(
+          {
+            calories_kcal: num(kcal),
+            protein_g: num(protein),
+            carbs_g: num(carbs),
+            fat_g: num(fat),
+            fiber_g: num(fiber),
+            sugar_g: num(sugar),
+            // Labels list salt; sodium = salt / 2.5
+            sodium_mg: num(salt) * 400,
+          },
+          100,
+          size
+        ),
         image_url: photo,
       });
       toast("Thanks! Everyone can now find this by barcode.", "success");
@@ -195,6 +205,10 @@ export function CommunityFoodModal({
               </div>
             ))}
           </div>
+        </div>
+        <div className="space-y-1.5">
+          <Label>One serving, e.g. the whole pack ({unit})</Label>
+          <Input inputMode="decimal" value={portion} onChange={(e) => setPortion(e.target.value)} placeholder="100" />
         </div>
 
         <p className="text-xs text-ink-faint">
