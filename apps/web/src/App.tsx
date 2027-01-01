@@ -3,7 +3,7 @@ import { defaultMealSlot } from "./lib/meal-slot";
 import { Onboarding } from "./components/onboarding/Onboarding";
 import { useModeFlags } from "./lib/app-mode";
 import type { PluginListenerHandle } from "@capacitor/core";
-import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
+import { QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { SlidersHorizontal } from "lucide-react";
 import { MEAL_SLOTS, type MealSlot, addDaysIsoDate, mlToOz, toKg, todayIsoDate } from "@anvil/shared";
 import { useAuthStore } from "./stores/auth-store";
@@ -55,20 +55,8 @@ import { VideoUploadNotice } from "./components/social/PostVideo";
 import { SharedRoutineModal, SharedRoutinePage } from "./components/workout/SharedRoutine";
 import { useSharedRoutine } from "./lib/shared-routine";
 import { OfflineNotice } from "./components/layout/OfflineNotice";
-import { OfflineError } from "./lib/offline/connection";
+import { queryClient } from "./lib/query-client";
 import { useOfflineSync } from "./lib/offline/use-offline-sync";
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 20_000,
-      retry: (count, err) => count < 1 && !(err instanceof OfflineError),
-      // The app answers from the device while offline, so nothing may be paused
-      networkMode: "always",
-    },
-    mutations: { networkMode: "always" },
-  },
-});
 
 function AnvilApp() {
   const { user, initialized, hydrate, handleAuthCallbackUrl, linkNotice } = useAuthStore();

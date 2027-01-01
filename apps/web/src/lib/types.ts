@@ -223,6 +223,10 @@ export interface Workout {
   active_calories_kcal?: number | null;
   wear_device_name?: string | null;
   gym?: string | null;
+  /** Missing on servers before 0.67 */
+  strava_sync_status?: "sending" | "synced" | "failed" | null;
+  strava_sync_error?: string | null;
+  strava_activity_id?: string | null;
   hevy_sync_status?: "synced" | "failed" | null;
   hevy_sync_error?: string | null;
   hevy_workout_id?: string | null;

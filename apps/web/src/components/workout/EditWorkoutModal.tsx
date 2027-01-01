@@ -177,7 +177,7 @@ export function EditWorkoutModal({
     }
     setSaving(true);
     try {
-      const res = await apiPut<{ hevy?: { status: string; error?: string | null } }>(`/api/v1/workouts/${workout.id}`, {
+      const res = await apiPut<{ hevy?: { status: string; error?: string | null }; strava?: { status: string; error?: string } }>(`/api/v1/workouts/${workout.id}`, {
         title: title.trim(),
         description: description.trim() || null,
         gym: gym.trim() || null,
@@ -206,6 +206,8 @@ export function EditWorkoutModal({
         queryClient.invalidateQueries({ queryKey: [key] });
       }
       toast("Workout updated, PRs recalculated", "success");
+      if (res.strava?.status === "synced") toast("Strava updated too", "success");
+      else if (res.strava?.status === "failed") toast(`Strava was not updated. ${res.strava.error ?? ""}`, "error");
       if (res.hevy?.status === "synced") toast("Hevy updated too", "success");
       else if (res.hevy?.status === "failed") toast(`Hevy update failed: ${res.hevy.error ?? "unknown error"}`, "error");
       onOpenChange(false);

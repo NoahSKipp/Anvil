@@ -20,6 +20,7 @@ import {
   Pause,
   Palette,
   Ruler,
+  Mountain,
   RefreshCw,
   Shield,
   Smartphone,
@@ -62,6 +63,7 @@ import {
 } from "../components/ui/primitives";
 import { HevyImportExportCard } from "../components/settings/HevyImportExportCard";
 import { HevyCrosspostCard } from "../components/settings/HevyCrosspostCard";
+import { StravaCard, useStrava } from "../components/settings/StravaCard";
 import { HealthConnectCard } from "../components/settings/HealthConnectCard";
 import { RestSoundPicker } from "../components/workout/RestSoundPicker";
 import { WearOsCard } from "../components/settings/WearOsCard";
@@ -97,6 +99,7 @@ export type SettingsSectionId =
   | "health"
   | "data"
   | "hevy"
+  | "strava"
   | "api"
   | "updates"
   | "legal"
@@ -130,6 +133,7 @@ const SECTION_TITLES: Record<SettingsSectionId, string> = {
   health: HEALTH_APP,
   data: "Export & Import Data",
   hevy: "Hevy Crosspost",
+  strava: "Strava",
   api: "API Keys & Developer",
   updates: FEATURES.inAppApkUpdater ? "App Updates & Server" : "Server & About",
   legal: "Privacy & Legal",
@@ -381,6 +385,7 @@ export function SettingsPage({
   });
 
   // Administrators always, others unless it was switched off
+  const { data: strava } = useStrava();
   const personalAi = Boolean(user?.is_admin) || aiData?.personal_allowed !== false;
   const personalAiMutation = useMutation({
     mutationFn: (allowed: boolean) => apiPut<AiSettings>("/api/v1/settings/server/ai/personal", { allowed }),
@@ -531,6 +536,7 @@ export function SettingsPage({
             label: "Hevy Crosspost",
             icon: RefreshCw,
           },
+          ...(strava && (strava.available || strava.server) ? [{ id: "strava" as const, label: "Strava", icon: Mountain }] : []),
           {
             id: "api",
             label: "API Keys & Developer",
@@ -1478,6 +1484,9 @@ export function SettingsPage({
 
       case "hevy":
         return <HevyCrosspostCard />;
+
+      case "strava":
+        return <StravaCard />;
 
       case "api":
         return (

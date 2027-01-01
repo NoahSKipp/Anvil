@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { ApiError, SESSION_ENDED, apiGet, apiPatch, apiPost, getStoredToken, sendTracked, setStoredToken } from "../lib/api";
+import { queryClient } from "../lib/query-client";
 import { takeStartedLogin } from "../lib/external-auth";
 import { isNativeApp } from "../lib/platform";
 import { AppUpdater } from "../lib/updater";
@@ -43,6 +44,7 @@ interface AuthState {
   /** Result of connecting Google, shown as a toast. */
   linkNotice: { text: string; ok: boolean } | null;
   completeGoogleLink: (cb: AuthCallback) => Promise<void>;
+  completeStrava: (cb: AuthCallback) => Promise<void>;
   clearExternalError: () => void;
   setExternalError: (msg: string | null) => void;
   hydrate: () => Promise<void>;
@@ -77,8 +79,10 @@ interface AuthCallback {
   authError: string | null;
   linkToken: string | null;
   linkError: string | null;
+  stravaToken: string | null;
+  stravaError: string | null;
 }
-const NO_CALLBACK: AuthCallback = { authCode: null, authToken: null, authError: null, linkToken: null, linkError: null };
+const NO_CALLBACK: AuthCallback = { authCode: null, authToken: null, authError: null, linkToken: null, linkError: null, stravaToken: null, stravaError: null };
 const isCallback = (cb: AuthCallback) => Object.values(cb).some(Boolean);
 
 /** Turns the address a login came back with into a session, but only for a login started on this device. */
@@ -102,7 +106,7 @@ function parseAuthCallbackUrl(rawUrl: string): AuthCallback {
       paramStr = rawUrl.slice(queryIdx + 1);
     }
   }
-  if (!/(^|&)(auth|link)_(token|code|error)=/.test(paramStr)) return NO_CALLBACK;
+  if (!/(^|&)(auth|link|strava)_(token|code|error)=/.test(paramStr)) return NO_CALLBACK;
   const params = new URLSearchParams(paramStr);
   return {
     authCode: params.get("auth_code"),
@@ -110,6 +114,8 @@ function parseAuthCallbackUrl(rawUrl: string): AuthCallback {
     authError: params.get("auth_error"),
     linkToken: params.get("link_token"),
     linkError: params.get("link_error"),
+    stravaToken: params.get("strava_token"),
+    stravaError: params.get("strava_error"),
   };
 }
 
@@ -163,6 +169,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
+  completeStrava: async ({ stravaToken, stravaError }) => {
+    try {
+      if (stravaError || !stravaToken) throw new Error(stravaError ?? "Could not connect Strava");
+      queryClient.setQueryData(["settings", "strava"], await apiPost("/api/v1/settings/strava/connect", { token: stravaToken }));
+      set({ linkNotice: { text: "Strava is connected", ok: true } });
+    } catch (err) {
+      set({ linkNotice: { text: err instanceof Error ? err.message : "Could not connect Strava", ok: false } });
+    }
+  },
+
   clearExternalError: () => set({ externalError: null }),
   setExternalError: (msg) => set({ externalError: msg }),
 
@@ -177,6 +193,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
     if (callback.linkToken || callback.linkError) {
       await get().completeGoogleLink(callback);
+    } else if (callback.stravaToken || callback.stravaError) {
+      await get().completeStrava(callback);
     } else if (authError) {
       set({ externalError: authError, initialized: true });
     } else if (authCode || authToken) {
@@ -246,6 +264,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         const data = await apiGet<{ user: User }>("/api/v1/auth/me");
         set({ user: data.user, token, initialized: true, externalError: null });
         if (callback.linkToken || callback.linkError) void get().completeGoogleLink(callback);
+        if (callback.stravaToken || callback.stravaError) void get().completeStrava(callback);
         return;
       } catch (err) {
         // Keep the session when the server is only unreachable or busy

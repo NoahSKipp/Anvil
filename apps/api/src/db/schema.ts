@@ -215,6 +215,19 @@ export const userHevySettings = pgTable("user_hevy_settings", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
+/** A person's Strava account that finished workouts are sent to. Nothing is read from it. */
+export const userStrava = pgTable("user_strava", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  enabled: boolean("enabled").notNull().default(true),
+  athleteName: text("athlete_name"),
+  accessTokenEncrypted: text("access_token_encrypted").notNull(),
+  refreshTokenEncrypted: text("refresh_token_encrypted").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
 // 2. Nutrition, Hydration & Body Metrics 
 export const nutritionGoals = pgTable(
   "nutrition_goals",
@@ -591,6 +604,10 @@ export const workouts = pgTable(
     wearDeviceName: text("wear_device_name"),
     gymName: text("gym_name"),
     hevyWorkoutId: text("hevy_workout_id"),
+    stravaActivityId: text("strava_activity_id"),
+    stravaSyncStatus: text("strava_sync_status").$type<"sending" | "synced" | "failed">(),
+    stravaSyncError: text("strava_sync_error"),
+    stravaSyncedAt: timestamp("strava_synced_at", { withTimezone: true }),
     hevySyncStatus: text("hevy_sync_status"),
     hevySyncError: text("hevy_sync_error"),
     hevySyncedAt: timestamp("hevy_synced_at", { withTimezone: true }),

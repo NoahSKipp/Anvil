@@ -1371,6 +1371,8 @@ export function ActiveWorkoutSheet({
           : "Workout saved & posted to feed!",
         "success"
       );
+      if (result.strava?.status === "synced") toast("Also sent to Strava", "success");
+      else if (result.strava?.status === "failed") toast(`Saved, but not sent to Strava. ${result.strava.error ?? ""} You can send it from History.`, "error");
       if (result.hevy?.status === "synced") {
         toast(result.hevy.error ?? "Also logged in Hevy", result.hevy.error ? "info" : "success");
       } else if (result.hevy?.status === "skipped" && result.hevy.reason === "no_sets") {

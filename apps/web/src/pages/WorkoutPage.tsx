@@ -46,6 +46,7 @@ import {
   Play,
   Plus,
   RefreshCw,
+  Mountain,
   RotateCcw,
   Search,
   Share2,
@@ -89,6 +90,7 @@ import {
 import { ShareRoutineModal } from "../components/workout/SharedRoutine";
 import { PlanFinder } from "../components/workout/PlanFinder";
 import { RoutineBuilderModal } from "../components/workout/RoutineBuilderModal";
+import { useStrava } from "../components/settings/StravaCard";
 import { HevyRoutineImportModal } from "../components/workout/HevyRoutineImportModal";
 import { ExerciseThumbnail } from "../components/workout/ExerciseMedia";
 import { EditWorkoutModal } from "../components/workout/EditWorkoutModal";
@@ -161,6 +163,7 @@ export function WorkoutPage({
   const [histFilter, setHistFilter] = useState<"all" | "prs" | MuscleGroup>("all");
   const [shareWorkout, setShareWorkout] = useState<Workout | null>(null);
   const [editWorkout, setEditWorkout] = useState<Workout | null>(null);
+  const { data: strava } = useStrava();
   const { data: hevySettings } = useQuery({
     queryKey: ["settings", "hevy"],
     queryFn: () => apiGet<{ enabled: boolean; has_key: boolean }>("/api/v1/settings/hevy"),
@@ -885,6 +888,26 @@ export function WorkoutPage({
                         >
                           <RotateCcw className="w-3.5 h-3.5 text-success" />
                         </Button>
+                        {strava?.connected && strava.available && w.strava_sync_status !== "synced" && (
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            title={w.strava_sync_status === "failed" ? `Retry sending to Strava (${w.strava_sync_error ?? "failed"})` : "Send to Strava"}
+                            aria-label="Send to Strava"
+                            onClick={async () => {
+                              try {
+                                const r = await apiPost<{ strava: { status: string; error?: string } }>(`/api/v1/workouts/${w.id}/strava-sync`, {});
+                                queryClient.invalidateQueries({ queryKey: ["workouts"] });
+                                if (r.strava.status === "synced") toast("Sent to Strava", "success");
+                                else toast(r.strava.error ?? "Could not send to Strava", "error");
+                              } catch (err) {
+                                toast(err instanceof Error ? err.message : "Could not send to Strava", "error");
+                              }
+                            }}
+                          >
+                            <Mountain className={cn("w-3.5 h-3.5", w.strava_sync_status === "failed" ? "text-danger" : "text-ink-muted")} />
+                          </Button>
+                        )}
                         {hevySettings?.has_key && w.hevy_sync_status !== "synced" && (
                           <Button
                             size="icon"
