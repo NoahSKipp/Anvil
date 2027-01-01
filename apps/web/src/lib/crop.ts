@@ -42,3 +42,33 @@ export function outputSize(rect: CropRect, longest: number): { w: number; h: num
   const scale = Math.min(1, longest / Math.max(rect.w, rect.h));
   return { w: Math.max(1, Math.round(rect.w * scale)), h: Math.max(1, Math.round(rect.h * scale)) };
 }
+
+/** How a picture is laid out before it is cut: quarter turns clockwise, then mirrored. */
+export interface Layout {
+  turns: number;
+  flip: boolean;
+}
+
+/** Size after turning. */
+export const laidOut = (size: { w: number; h: number }, { turns }: Layout) => (turns % 2 ? { w: size.h, h: size.w } : size);
+
+/** Canvas transform that puts the cut of the laid-out picture over the whole canvas. `size` is the picture before turning. */
+export function cutTransform(
+  size: { w: number; h: number },
+  layout: Layout,
+  cut: CropRect,
+  out: { w: number; h: number }
+): [number, number, number, number, number, number] {
+  const big = laidOut(size, layout);
+  // Where the picture's own x and y axes and its corner end up
+  const [a, b, c, d, e, f] = [
+    [1, 0, 0, 1, 0, 0],
+    [0, 1, -1, 0, size.h, 0],
+    [-1, 0, 0, -1, size.w, size.h],
+    [0, -1, 1, 0, 0, size.w],
+  ][((layout.turns % 4) + 4) % 4];
+  const sx = out.w / cut.w;
+  const sy = out.h / cut.h;
+  const m = layout.flip ? { a: -a, c: -c, e: big.w - e } : { a, c, e };
+  return [m.a * sx, b * sy, m.c * sx, d * sy, (m.e - cut.x) * sx, (f - cut.y) * sy];
+}

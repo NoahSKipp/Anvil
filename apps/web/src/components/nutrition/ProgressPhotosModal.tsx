@@ -4,7 +4,7 @@ import { Camera, Columns2, Trash2 } from "lucide-react";
 import { apiDelete, apiGet, apiPost } from "../../lib/api";
 import { useAuthStore } from "../../stores/auth-store";
 import { formatWeight, toKg, todayIsoDate } from "@anvil/shared";
-import { resizePhotoDataUrl } from "../social/AvatarUploader";
+import { ImageCropModal } from "../ui/ImageCropModal";
 import { Button, Input, Label, Modal, SegmentedTabs, Textarea, cn, useToast } from "../ui/primitives";
 
 type Pose = "front" | "side" | "back" | "other";
@@ -85,15 +85,11 @@ export function ProgressPhotosModal({
     },
   });
 
-  const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const [cropping, setCropping] = useState<File | null>(null);
+  const onFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (!file) return;
-    try {
-      setDraft(await resizePhotoDataUrl(file, 1080));
-    } catch (err) {
-      toast(err instanceof Error ? err.message : "Could not read that photo", "error");
-    }
+    if (file) setCropping(file);
   };
 
   const togglePick = (id: string) =>
@@ -124,7 +120,16 @@ export function ProgressPhotosModal({
       maxWidth="max-w-lg"
       fullScreenMobile
     >
-      <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => void onFile(e)} />
+      <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onFile} />
+      <ImageCropModal
+        file={cropping}
+        longest={1080}
+        onCancel={() => setCropping(null)}
+        onDone={(url) => {
+          setDraft(url);
+          setCropping(null);
+        }}
+      />
 
       {draft ? (
         <div className="space-y-4">

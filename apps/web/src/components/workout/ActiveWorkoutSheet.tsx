@@ -2174,11 +2174,16 @@ export function ActiveWorkoutSheet({
               </button>
             )}
             <AddVideo onClip={setSaveClip}>
-              {(pick) =>
+              {(pick, edit) =>
                 saveClip ? (
                   <div className="flex items-center gap-3 rounded-xl bg-well p-2">
                     <img src={saveClip.poster} alt="" className="h-14 w-14 rounded-lg object-cover" />
                     <span className="flex-1 text-sm text-ink">Video, {Math.round(saveClip.seconds)} seconds</span>
+                    {edit && (
+                      <Button size="sm" variant="secondary" onClick={edit}>
+                        Edit
+                      </Button>
+                    )}
                     <Button size="sm" variant="secondary" onClick={() => setSaveClip(null)}>
                       Remove
                     </Button>

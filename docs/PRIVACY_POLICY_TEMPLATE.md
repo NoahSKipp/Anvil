@@ -11,6 +11,9 @@ Account (email, display name, optional username, bio, avatar), workouts, routine
 - **Email service:** we send sign-up and password codes to your email address through <email provider>.
 - **Google sign-in (optional):** if you use it, we receive your name, email address and Google account ID from Google. We do not get access to anything else in your Google account.
 - **Social:** posts you publish, comments and your profile are visible to other users according to your privacy settings. You can report content and block users.
+- **Videos in posts:** a clip is cut and re-encoded on your device, which also leaves out where it was filmed, then stored on your server and shown to whoever can see the post. It is deleted with the post.
+- **Strava (optional):** if you connect it, finished workouts you don't keep private are sent to your Strava account: title, description, start, duration, exercises and sets. We store the connection encrypted and read nothing from Strava. You can disconnect at any time.
+- **Shared routine links:** anyone with the link can see the routine's name, exercises and set counts until you turn the link off.
 - **AI meal logging:** text or photos you submit are sent to the AI provider configured on the server (<provider>).
 - **Progress photos:** photos you add are stored on your server, visible only to you, and deleted with your account.
 - **Community products:** when you add a product that no database knows, its name, brand, nutrition values, barcode and photo are shared with every user of this server. Do not include personal information.

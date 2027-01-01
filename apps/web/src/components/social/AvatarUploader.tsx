@@ -35,10 +35,6 @@ export async function resizeImageToDataUrl(
   return canvas.toDataURL("image/jpeg", quality);
 }
 
-export async function resizePhotoDataUrl(file: File, maxDim = 960): Promise<string> {
-  return resizeImageToDataUrl(file, maxDim, 0.8);
-}
-
 export function AvatarUploader({
   name,
   value,

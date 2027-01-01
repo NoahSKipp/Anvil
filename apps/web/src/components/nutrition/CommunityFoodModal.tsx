@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { Camera, X } from "lucide-react";
 import { ApiError, apiPost } from "../../lib/api";
 import type { FoodItem } from "../../lib/types";
-import { resizePhotoDataUrl } from "../social/AvatarUploader";
+import { ImageCropModal } from "../ui/ImageCropModal";
 import { Button, Input, Label, Modal, SegmentedTabs, useToast } from "../ui/primitives";
 
 const num = (v: string) => {
@@ -48,15 +48,11 @@ export function CommunityFoodModal({
     setSalt("");
   };
 
-  const pickPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const [cropping, setCropping] = useState<File | null>(null);
+  const pickPhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (!file) return;
-    try {
-      setPhoto(await resizePhotoDataUrl(file, 800));
-    } catch (err) {
-      toast(err instanceof Error ? err.message : "Could not use that photo", "error");
-    }
+    if (file) setCropping(file);
   };
 
   const save = async (e: React.FormEvent) => {
@@ -140,7 +136,16 @@ export function CommunityFoodModal({
             accept="image/*"
             capture="environment"
             className="hidden"
-            onChange={(e) => void pickPhoto(e)}
+            onChange={pickPhoto}
+          />
+          <ImageCropModal
+            file={cropping}
+            longest={800}
+            onCancel={() => setCropping(null)}
+            onDone={(url) => {
+              setPhoto(url);
+              setCropping(null);
+            }}
           />
         </div>
 

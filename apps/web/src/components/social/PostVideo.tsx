@@ -5,9 +5,10 @@ import { formatDuration } from "@anvil/shared";
 import { apiGet } from "../../lib/api";
 import { resolveApiUrl } from "../../lib/platform";
 import type { SocialPost } from "../../lib/types";
-import { makeClip, type Clip } from "../../lib/video-clip";
+import type { Clip } from "../../lib/video-clip";
 import { useVideoUpload, videoLimits } from "../../lib/video-upload";
-import { Button, Modal, Toggle, useToast } from "../ui/primitives";
+import { Button, useToast } from "../ui/primitives";
+import { VideoEditorModal, type VideoEdit } from "./VideoEditorModal";
 
 const short = (seconds: number) => formatDuration(seconds).replace(/^0/, "");
 
@@ -73,12 +74,20 @@ export function PostVideo({ post, className }: { post: SocialPost; className?: s
 
 const useVideoLimits = () => useQuery({ queryKey: ["video-limits"], queryFn: videoLimits, staleTime: 10 * 60_000 });
 
-/** Opens the phone's video picker and then the clip editor. `pick` is null where videos aren't possible. */
-export function AddVideo({ onClip, children }: { onClip: (clip: Clip) => void; children: (pick: (() => void) | null) => React.ReactNode }) {
+/** Opens the phone's video picker and then the editor. `pick` is null where videos aren't possible, `edit` without one to change. */
+export function AddVideo({
+  onClip,
+  children,
+}: {
+  onClip: (clip: Clip) => void;
+  children: (pick: (() => void) | null, edit: (() => void) | null) => React.ReactNode;
+}) {
   const { data: limits } = useVideoLimits();
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
-  if (!limits) return <>{children(null)}</>;
+  const [edit, setEdit] = useState<VideoEdit | null>(null);
+  const [open, setOpen] = useState(false);
+  if (!limits) return <>{children(null, null)}</>;
   return (
     <>
       <input
@@ -89,135 +98,28 @@ export function AddVideo({ onClip, children }: { onClip: (clip: Clip) => void; c
         onChange={(e) => {
           const f = e.target.files?.[0];
           e.target.value = "";
-          if (f) setFile(f);
+          if (!f) return;
+          setFile(f);
+          setEdit(null);
+          setOpen(true);
         }}
       />
-      {children(() => input.current?.click())}
-      {file && (
-        <ClipModal
+      {children(() => input.current?.click(), file && (() => setOpen(true)))}
+      {file && open && (
+        <VideoEditorModal
           file={file}
+          before={edit}
           longest={limits.max_seconds}
           maxBytes={limits.max_bytes}
-          onClose={() => setFile(null)}
-          onDone={(clip) => {
-            setFile(null);
+          onClose={() => setOpen(false)}
+          onDone={(clip, used) => {
+            setEdit(used);
+            setOpen(false);
             onClip(clip);
           }}
         />
       )}
     </>
-  );
-}
-
-function ClipModal({ file, longest, maxBytes, onClose, onDone }: { file: File; longest: number; maxBytes: number; onClose: () => void; onDone: (clip: Clip) => void }) {
-  const { toast } = useToast();
-  const view = useRef<HTMLVideoElement>(null);
-  const job = useRef<AbortController | null>(null);
-  const [src, setSrc] = useState<string>();
-  const [length, setLength] = useState(0);
-  const [start, setStart] = useState(0);
-  const [sound, setSound] = useState(false);
-  const [share, setShare] = useState<number | null>(null);
-  const [unreadable, setUnreadable] = useState(false);
-  const seconds = Math.min(longest, length - start);
-
-  useEffect(() => {
-    const url = URL.createObjectURL(file);
-    setSrc(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
-  useEffect(() => () => job.current?.abort(), []);
-
-  const run = async () => {
-    const ctl = (job.current = new AbortController());
-    view.current?.pause();
-    setShare(0);
-    try {
-      const clip = await makeClip(file, { start, seconds, sound, onProgress: setShare, signal: ctl.signal });
-      if (clip.blob.size > maxBytes) throw new Error("The video is still too large. Choose a shorter one.");
-      onDone(clip);
-    } catch (err) {
-      if (!ctl.signal.aborted) {
-        setShare(null);
-        toast(err instanceof Error ? err.message : "The video could not be prepared", "error");
-      }
-    }
-  };
-
-  return (
-    <Modal open onOpenChange={(o) => !o && onClose()} title="Video for your post" maxWidth="max-w-sm">
-      <div className="space-y-4">
-        {unreadable ? (
-          <p className="text-sm text-ink">This phone can't read that video. Try another one.</p>
-        ) : (
-          <video
-            ref={view}
-            src={src}
-            muted={!sound}
-            autoPlay
-            playsInline
-            onLoadedMetadata={(e) => setLength(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : longest)}
-            onTimeUpdate={(e) => {
-              if (share === null && e.currentTarget.currentTime > start + seconds) e.currentTarget.currentTime = start;
-            }}
-            onEnded={(e) => {
-              if (share !== null) return;
-              e.currentTarget.currentTime = start;
-              void e.currentTarget.play().catch(() => {});
-            }}
-            onError={() => setUnreadable(true)}
-            className="max-h-[45vh] w-full rounded-xl bg-well object-contain"
-          />
-        )}
-        {share !== null ? (
-          <>
-            <div className="h-2 w-full overflow-hidden rounded-sm bg-ink/10">
-              <div className="h-full bg-accent" style={{ width: `${share * 100}%` }} />
-            </div>
-            <p className="text-sm text-ink-muted">Getting it ready takes as long as the clip. Keep Anvil open.</p>
-            <Button variant="secondary" className="w-full" onClick={onClose}>
-              Cancel
-            </Button>
-          </>
-        ) : (
-          <>
-            {length > longest + 0.5 && (
-              <label className="block text-sm text-ink">
-                <span className="flex justify-between">
-                  <span>Start of the clip</span>
-                  <span className="tabular-nums text-ink-muted">
-                    {short(Math.floor(start))} to {short(Math.floor(start + seconds))}
-                  </span>
-                </span>
-                <input
-                  type="range"
-                  min={0}
-                  max={Math.max(0, length - longest)}
-                  step={0.5}
-                  value={start}
-                  onChange={(e) => {
-                    const at = Number(e.target.value);
-                    setStart(at);
-                    if (view.current) view.current.currentTime = at;
-                  }}
-                  className="mt-2 w-full accent-[var(--color-accent)]"
-                />
-              </label>
-            )}
-            <div className="flex items-center justify-between gap-3 text-sm text-ink">
-              <span>
-                Keep the sound
-                <span className="block text-ink-muted">Off also leaves out the gym's music and other people's voices.</span>
-              </span>
-              <Toggle checked={sound} onChange={setSound} ariaLabel="Keep the sound" />
-            </div>
-            <Button className="w-full" disabled={unreadable || length <= 0} onClick={() => void run()}>
-              Use {short(Math.max(1, Math.round(seconds)))} of this video
-            </Button>
-          </>
-        )}
-      </div>
-    </Modal>
   );
 }
 
