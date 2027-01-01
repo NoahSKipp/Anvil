@@ -44,6 +44,7 @@ import {
   Maximize2,
   Minimize2,
   Pencil,
+  Pin,
   MoreVertical,
   Play,
   Plus,
@@ -124,6 +125,9 @@ function formatRestLabel(secs: number): string {
   const s = secs % 60;
   return `${m}:${String(s).padStart(2, "0")}`;
 }
+
+const restInWords = (secs: number) =>
+  secs <= 0 ? "off" : [secs >= 60 && `${Math.floor(secs / 60)} min`, secs % 60 > 0 && `${secs % 60} s`].filter(Boolean).join(" ");
 
 function getWorkingSetNumber(sets: WorkoutExercise["sets"], idx: number): number {
   let count = 0;
@@ -225,15 +229,15 @@ function PrivateExerciseNote({ exerciseId, open }: { exerciseId: string; open: b
   if (!open && !saved && draft === null) return null;
 
   return (
-    <div className="relative">
+    <div className="flex items-start gap-2">
+      <Pin className="mt-0.5 h-4 w-4 shrink-0 text-ink-muted" aria-label="Only you see this" />
       <AutoGrowTextarea
         placeholder="Private note (only you see it, shown every time)..."
         value={value}
         onChange={(v) => setDraft(v)}
         onBlur={() => void commit()}
-        className="min-h-8 rounded-xl border border-dashed border-ink/10 bg-well px-3 py-2 pr-8 text-xs leading-snug text-ink placeholder-ink-faint focus:outline-none focus:ring-1 focus:ring-ink/40"
+        className={cn("min-h-6 rounded-lg text-sm leading-snug text-ink placeholder-ink-faint focus:outline-none focus:ring-1 focus:ring-ink/40", open ? "bg-well px-3 py-2" : "bg-transparent")}
       />
-      <Lock className="pointer-events-none absolute right-2.5 top-2.5 h-3 w-3 text-ink-faint" />
     </div>
   );
 }
@@ -266,7 +270,7 @@ function Stepper({
     onChange(Math.max(0, Math.round((from + dir * step) * 100) / 100));
   };
   const btn =
-    "h-14 w-12 shrink-0 flex items-center justify-center rounded-lg text-ink cursor-pointer active:bg-raised-hover";
+    "h-14 w-11 shrink-0 flex items-center justify-center rounded-lg text-ink cursor-pointer active:bg-raised-hover";
   return (
     <div className="min-w-0">
       <div className="mb-1 text-center text-xs text-ink-muted">{label}</div>
@@ -285,7 +289,11 @@ function Stepper({
           onChange={(e) =>
             onChange(e.target.value === "" ? null : decimal ? parseFloat(e.target.value) || 0 : parseInt(e.target.value, 10) || 0)
           }
-          className="h-14 w-full min-w-0 bg-transparent text-center font-stat text-3xl font-bold text-ink placeholder-ink-faint focus:outline-none"
+          className={cn(
+            "h-14 w-full min-w-0 bg-transparent text-center font-stat font-bold text-ink placeholder-ink-faint focus:outline-none",
+            // Numbers like 112.5 would be cut off on narrow phones
+            (value || placeholder).length > 4 ? "text-xl min-[400px]:text-2xl" : (value || placeholder).length > 3 ? "text-2xl min-[400px]:text-3xl" : "text-3xl"
+          )}
         />
         <button type="button" aria-label={`More ${label}`} onClick={() => bump(1)} className={btn}>
           <Plus className="w-5 h-5" />
@@ -418,14 +426,17 @@ function SortableActiveExercise({
   })();
 
   const gridCols = showRpe
-    ? "!gap-1 grid-cols-[30px_minmax(0,1fr)_56px_44px_48px_42px]"
-    : "grid-cols-[36px_minmax(0,1fr)_74px_62px_46px]";
+    ? "grid-cols-[36px_minmax(0,1fr)_60px_48px_48px_44px]"
+    : "grid-cols-[40px_minmax(0,1fr)_80px_68px_48px]";
 
+  // The big card names its own fields, so the labels wait for the first small row
+  const labelsAt = bigSet && liveSetIndex === 0 && !isDistDur ? 1 : 0;
   const columnLabels = (
       <div
         className={cn(
-          "grid gap-1.5 text-xs font-semibold text-ink-muted px-1.5 pb-1.5 items-center",
-          gridCols
+          "grid gap-1.5 text-xs font-semibold text-ink-muted px-1 pb-1 items-center",
+          gridCols,
+          labelsAt > 0 && "pt-2"
         )}
       >
         <span className="text-center">Set</span>
@@ -438,32 +449,17 @@ function SortableActiveExercise({
         </span>
       </div>
   );
-  // The big card names its own fields, so the labels wait for the first small row
-  const labelsAt = bigSet && liveSetIndex === 0 && !isDistDur ? 1 : 0;
 
   return (
     <div
       ref={setNodeRef}
       style={style}
-      className={cn(
-        "bg-surface overflow-hidden",
-        tightTop ? "rounded-t-lg" : "rounded-t-2xl",
-        tightBottom ? "rounded-b-lg" : "rounded-b-2xl"
-      )}
+      className="bg-canvas"
     >
       {/* Exercise header */}
-      <div className="px-3 pt-3 pb-1 space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0 flex-1">
-            <button
-              type="button"
-              aria-label="Drag to reorder exercise"
-              className="p-0.5 text-ink-faint hover:text-ink cursor-grab active:cursor-grabbing touch-none shrink-0"
-              {...attributes}
-              {...listeners}
-            >
-              <GripVertical className="w-4 h-4" />
-            </button>
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
             <button
               type="button"
               onClick={onOpenDetail}
@@ -473,7 +469,7 @@ function SortableActiveExercise({
               <ExerciseThumbnail
                 name={ex.exercise_name}
                 imageUrls={ex.image_urls}
-                className="w-10 h-10"
+                className="w-11 h-11"
               />
             </button>
             <button
@@ -481,8 +477,8 @@ function SortableActiveExercise({
               onClick={onOpenDetail}
               className="text-left min-w-0 cursor-pointer group flex-1"
             >
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="text-base font-bold leading-snug text-ink group-hover:text-ink line-clamp-2">
+              <div className="flex flex-col items-start gap-1 min-w-0">
+                <span className="text-lg font-bold leading-snug text-ink line-clamp-2">
                   {ex.exercise_name}
                 </span>
                 {hasSuperset && (
@@ -494,12 +490,18 @@ function SortableActiveExercise({
                   </span>
                 )}
               </div>
-              <div className="mt-0.5 text-sm text-ink-muted capitalize truncate">
-                {ex.primary_muscle.replace(/_/g, " ")} · {ex.equipment.replace(/_/g, " ")}
-              </div>
             </button>
           </div>
 
+          <button
+            type="button"
+            aria-label="Drag to reorder exercise"
+            className="flex h-9 w-7 items-center justify-center text-ink-faint hover:text-ink cursor-grab active:cursor-grabbing touch-none shrink-0"
+            {...attributes}
+            {...listeners}
+          >
+            <GripVertical className="w-4 h-4" />
+          </button>
           {/* Overflow Menu (⋮) */}
           <DropdownMenu.Root>
             <DropdownMenu.Trigger asChild>
@@ -620,85 +622,70 @@ function SortableActiveExercise({
         <RoutineCue exerciseId={ex.exercise_id} />
       </div>
 
-      <ProgressionChip
-        ex={ex}
-        exIndex={exIndex}
-        unit={unit}
-        load={load}
-        show={showTargets}
-        onOpenDetail={onOpenDetail}
-        before={
-          <Popover.Root open={restOpen} onOpenChange={setRestOpen}>
-            <Popover.Trigger asChild>
-              <button
-                type="button"
-                className="-ml-1.5 inline-flex h-9 items-center gap-1.5 rounded-lg px-1.5 text-sm text-ink-muted cursor-pointer hover:text-ink"
-              >
-                <Timer className="w-4 h-4" />
-                <span className="sr-only">Rest</span>
-                <span className="font-semibold tabular-nums">{formatRestLabel(restSecs)}</span>
-              </button>
-            </Popover.Trigger>
-            <Popover.Portal>
-              <Popover.Content
-                align="start"
-                sideOffset={6}
-                className="z-[70] w-60 rounded-xl bg-raised border border-ink/12 p-3 shadow-2xl space-y-2.5"
-              >
-                <div className="text-xs font-semibold text-ink-muted">
-                  Rest after each set
-                </div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {REST_PRESETS.map((s) => (
-                    <button
-                      key={s}
-                      type="button"
-                      onClick={() => {
-                        updateExerciseField(exIndex, { rest_seconds: s === 0 ? null : s });
-                        setRestOpen(false);
-                      }}
-                      className={cn(
-                        "py-1.5 rounded-lg font-mono text-xs font-semibold cursor-pointer transition-colors",
-                        restSecs === s
-                          ? "bg-primary text-on-primary"
-                          : "bg-canvas text-ink-soft hover:bg-ink/10"
-                      )}
-                    >
-                      {formatRestLabel(s)}
-                    </button>
-                  ))}
-                </div>
-                {restSecs > 0 && (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    className="w-full"
+      <div className="mt-3 flex gap-2">
+        <Popover.Root open={restOpen} onOpenChange={setRestOpen}>
+          <Popover.Trigger asChild>
+            <button
+              type="button"
+              className="inline-flex h-10 items-center gap-2 rounded-lg bg-raised px-3 text-sm font-medium text-ink cursor-pointer hover:bg-raised-hover"
+            >
+              <Timer className="w-4 h-4" />
+              Rest: {restInWords(restSecs)}
+            </button>
+          </Popover.Trigger>
+          <Popover.Portal>
+            <Popover.Content
+              align="start"
+              sideOffset={6}
+              className="z-[70] w-60 rounded-xl bg-raised border border-ink/12 p-3 shadow-2xl space-y-2.5"
+            >
+              <div className="text-xs font-semibold text-ink-muted">
+                Rest after each set
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {REST_PRESETS.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
                     onClick={() => {
-                      startRestTimer(restSecs, ex.exercise_name);
+                      updateExerciseField(exIndex, { rest_seconds: s === 0 ? null : s });
                       setRestOpen(false);
                     }}
+                    className={cn(
+                      "py-1.5 rounded-lg font-mono text-xs font-semibold cursor-pointer transition-colors",
+                      restSecs === s
+                        ? "bg-primary text-on-primary"
+                        : "bg-canvas text-ink-soft hover:bg-ink/10"
+                    )}
                   >
-                    <Play className="h-3.5 w-3.5 fill-current" /> Start rest now
-                  </Button>
-                )}
-              </Popover.Content>
-            </Popover.Portal>
-          </Popover.Root>
-        }
-        after={
-          <button
-            type="button"
-            onClick={() => setNotesOpen((v) => !v)}
-            aria-expanded={notesOpen}
-            aria-label="Notes"
-            title="Notes"
-            className="-mr-1.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-ink-muted hover:text-ink cursor-pointer"
-          >
-            <NotebookPen className="w-4 h-4" />
-          </button>
-        }
-      />
-      <div className="space-y-2 px-3">
+                    {formatRestLabel(s)}
+                  </button>
+                ))}
+              </div>
+              {restSecs > 0 && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="w-full"
+                  onClick={() => {
+                    startRestTimer(restSecs, ex.exercise_name);
+                    setRestOpen(false);
+                  }}
+                >
+                  <Play className="h-3.5 w-3.5 fill-current" /> Start rest now
+                </Button>
+              )}
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover.Root>
+        <button type="button" onClick={() => setNotesOpen((v) => !v)} aria-expanded={notesOpen} className="inline-flex h-10 items-center gap-2 rounded-lg bg-raised px-3 text-sm font-medium text-ink cursor-pointer hover:bg-raised-hover">
+          <NotebookPen className="w-4 h-4" />
+          Note
+        </button>
+      </div>
+
+      <ProgressionChip ex={ex} exIndex={exIndex} unit={unit} load={load} show={showTargets} onOpenDetail={onOpenDetail} />
+      <div className="mt-3 space-y-2 empty:hidden">
         {/* Shared note: appears on your post, so everyone who can see the workout can read it. */}
         {(notesOpen || ex.notes) && (
           <AutoGrowTextarea
@@ -708,14 +695,14 @@ function SortableActiveExercise({
               setNotesOpen(true);
               updateExerciseField(exIndex, { notes: v });
             }}
-            className="min-h-8 rounded-lg bg-well px-3 py-2 text-xs leading-snug text-ink placeholder-ink-faint focus:outline-none focus:ring-1 focus:ring-ink/40"
+            className={cn("min-h-8 rounded-lg text-sm leading-snug text-ink placeholder-ink-faint focus:outline-none focus:ring-1 focus:ring-ink/40", notesOpen ? "bg-well px-3 py-2" : "bg-transparent")}
           />
         )}
         <PrivateExerciseNote exerciseId={ex.exercise_id} open={notesOpen} />
       </div>
 
       {/* Sets Table */}
-      <div className="px-2 pb-3 pt-1">
+      <div className="mt-3">
         <div className="space-y-1.5">
           {ex.sets.map((set, sIdx) => {
             const before = ex.previous_sets[sIdx];
@@ -929,7 +916,7 @@ function SortableActiveExercise({
               >
               <div
                 className={cn(
-                  "grid gap-1.5 items-center rounded-md px-1.5 transition-colors",
+                  "grid gap-1.5 items-center rounded-md px-1 transition-colors",
                   gridCols,
                   set.is_completed ? "py-0.5 set-flash" : "py-1.5"
                 )}
@@ -1079,7 +1066,7 @@ function SortableActiveExercise({
           type="button"
           size="sm"
           variant="secondary"
-          className="w-full mt-2.5"
+          className="w-full mt-3 h-11"
           onClick={() => addSet(exIndex)}
         >
           <Plus className="w-3.5 h-3.5" /> Add Set
@@ -1635,7 +1622,7 @@ export function ActiveWorkoutSheet({
                               className={cn(
                                 "scroll-mt-44",
                                 inSs && "relative pl-3.5",
-                                tightTop ? "mt-1.5" : i > 0 ? "mt-4" : ""
+                                tightTop ? "mt-6" : i > 0 ? "mt-10" : ""
                               )}
                             >
                               {inSs && (
@@ -1650,8 +1637,8 @@ export function ActiveWorkoutSheet({
                                     )}
                                     style={{
                                       backgroundColor: SUPERSET_COLORS[Math.abs(ex.superset_id!) % SUPERSET_COLORS.length],
-                                      top: tightTop ? -6 : 0,
-                                      bottom: tightBottom ? -6 : 0,
+                                      top: tightTop ? -12 : 0,
+                                      bottom: tightBottom ? -12 : 0,
                                     }}
                                   />
                                   {!tightTop && (

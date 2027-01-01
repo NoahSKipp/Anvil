@@ -15,15 +15,15 @@ import { useActiveWorkoutStore } from "../../stores/active-workout-store";
 import { usePlateaus } from "./PlateauCard";
 import { cn } from "../ui/primitives";
 
-const ACTION_LABEL: Record<ProgressionSuggestion["action"], string> = {
-  start: "Start here",
-  increase: "Add weight",
-  add_reps: "Add reps",
-  hold: "Repeat load",
-  deload: "Deload",
+const ACTION: Record<ProgressionSuggestion["action"], { title: string; why: string }> = {
+  start: { title: "Start here", why: "A good first weight to try" },
+  increase: { title: "Add weight", why: "You reached all your reps last time" },
+  add_reps: { title: "Add reps", why: "Same weight, one more rep per set" },
+  hold: { title: "Repeat the weight", why: "Get every set into your rep range first" },
+  deload: { title: "Go lighter today", why: "A lighter session helps you recover" },
 };
 
-/** One line with rest time, the next target from the person's own history (a tap fills the open sets) and notes. */
+/** The next target from the person's own history, written out. A tap fills the open sets. */
 export function ProgressionChip({
   ex,
   exIndex,
@@ -31,8 +31,6 @@ export function ProgressionChip({
   load,
   show,
   onOpenDetail,
-  before,
-  after,
 }: {
   ex: WorkoutExercise;
   exIndex: number;
@@ -41,9 +39,6 @@ export function ProgressionChip({
   /** The target; the plateau line has a switch of its own */
   show: boolean;
   onOpenDetail: () => void;
-  /** Share the line with the target: rest time and notes */
-  before: React.ReactNode;
-  after: React.ReactNode;
 }) {
   const updateSet = useActiveWorkoutStore((s) => s.updateSet);
   const [open, setOpen] = useState(false);
@@ -97,17 +92,7 @@ export function ProgressionChip({
     </button>
   );
 
-  if (!eligible || !suggestion) {
-    return (
-      <div className="px-3">
-        <div className="flex items-center justify-between">
-          {before}
-          {after}
-        </div>
-        {plateauLine}
-      </div>
-    );
-  }
+  if (!eligible || !suggestion) return plateauLine ? <div className="mt-2">{plateauLine}</div> : null;
 
   const apply = () => {
     ex.sets.forEach((set, i) => {
@@ -119,36 +104,34 @@ export function ProgressionChip({
   const down = suggestion.action === "deload" || suggestion.status === "regressing";
   const Icon = down ? TrendingDown : suggestion.action === "increase" ? TrendingUp : Sparkles;
 
+  const { title, why } = ACTION[suggestion.action];
+
   return (
-    <div className="px-3">
-      <div className="flex items-center gap-1 pb-2 pt-1">
-        {before}
-        <span className="mx-2 h-8 w-px shrink-0 bg-ink/15" />
-        <button type="button" onClick={apply} className="inline-flex min-h-12 min-w-0 items-center gap-2.5 text-left cursor-pointer" title="Tap to fill your open sets">
-          <Icon className={cn("w-5 h-5 shrink-0", down ? "text-warning" : "text-ink")} />
-          <span className="min-w-0">
-          <span className="block text-xs text-ink-muted">{ACTION_LABEL[suggestion.action]}</span>
-          <span className="block truncate font-stat text-2xl font-bold leading-tight text-ink">
-            {load.adds ? `+${load.show(suggestion.weight_kg)}` : suggestion.weight} {unit} × {suggestion.reps}
-          </span>
-          </span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setOpen((v) => !v)}
-          aria-expanded={open}
-          aria-label="Why this suggestion"
-          className="flex h-9 w-9 shrink-0 items-center justify-center text-ink-muted hover:text-ink cursor-pointer"
-        >
-          {open ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-        </button>
-        <span className="flex-1" />
-        {after}
-      </div>
-      {plateauLine}
+    <div className="mt-3">
+      <div className="rounded-lg bg-raised">
+        <div className="flex items-stretch">
+          <button type="button" onClick={apply} title="Tap to fill your open sets" className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-3 text-left cursor-pointer">
+            <Icon className={cn("h-5 w-5 shrink-0", down ? "text-warning" : "text-ink")} />
+            <span className="min-w-0">
+              <span className="block text-base font-bold leading-snug text-ink">
+                {title}: {load.adds ? `+${load.show(suggestion.weight_kg)}` : suggestion.weight} {unit} × {suggestion.reps} reps
+              </span>
+              <span className="block text-sm leading-snug text-ink-muted">{why}</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            aria-expanded={open}
+            aria-label="Why this suggestion"
+            className="flex w-11 shrink-0 items-center justify-center text-ink-muted hover:text-ink cursor-pointer"
+          >
+            {open ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          </button>
+        </div>
         {open && (
-          <div className="mb-2 space-y-1.5 rounded-lg bg-well p-3 text-xs text-ink-soft">
-            <p className="text-sm font-semibold text-ink">{ACTION_LABEL[suggestion.action]}. Tap the target to fill your open sets.</p>
+          <div className="space-y-1.5 px-3 pb-3 text-sm text-ink-soft">
+            <p>Tap the line above to fill your open sets.</p>
             {suggestion.reasons.map((r, i) => (
               <p key={i}>{r}</p>
             ))}
@@ -159,6 +142,8 @@ export function ProgressionChip({
             </p>
           </div>
         )}
+      </div>
+      {plateauLine}
     </div>
   );
 }
