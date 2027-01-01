@@ -34,6 +34,7 @@ import { metricsRoutes } from "./routes/metrics.js";
 import { analyticsRoutes } from "./routes/analytics.js";
 import { healthConnectRoutes } from "./routes/health-connect.js";
 import { socialRoutes } from "./routes/social.js";
+import { postVideoRoutes } from "./routes/post-videos.js";
 import { notificationRoutes } from "./routes/notifications.js";
 import { challengeRoutes } from "./routes/challenges.js";
 import { progressPhotoRoutes } from "./routes/progress-photos.js";
@@ -175,6 +176,7 @@ export async function buildApp(options?: { logger?: boolean }): Promise<FastifyI
   await app.register(analyticsRoutes, { prefix: "/api/v1/analytics" });
   await app.register(healthConnectRoutes, { prefix: "/api/v1/health-connect" });
   await app.register(socialRoutes, { prefix: "/api/v1/social" });
+  await app.register(postVideoRoutes, { prefix: "/api/v1/social" });
   await app.register(notificationRoutes, { prefix: "/api/v1/notifications" });
   await app.register(challengeRoutes, { prefix: "/api/v1/challenges" });
   await app.register(progressPhotoRoutes, { prefix: "/api/v1/progress-photos" });

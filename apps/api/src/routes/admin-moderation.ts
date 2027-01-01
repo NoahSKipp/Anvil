@@ -3,8 +3,9 @@ import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { and, desc, eq, ilike, inArray, isNotNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "../db/client.js";
-import { challenges, contentReports, postComments, postPhotos, trainingBreaks, users, workoutPosts } from "../db/schema.js";
+import { challenges, contentReports, postComments, postPhotos, postVideos, trainingBreaks, users, workoutPosts } from "../db/schema.js";
 import { endAllSessions } from "../services/session.js";
+import { videoUrl } from "./post-videos.js";
 import { requireAdmin } from "./admin-foods.js";
 
 const WHAT = "reports and accounts";
@@ -51,9 +52,10 @@ export const adminModerationRoutes: FastifyPluginAsync = async (fastify) => {
         .limit(300);
       const ids = (type: Target) => rows.filter((r) => r.report.targetType === type).map((r) => r.report.targetId);
       const authorIds = rows.map((r) => r.report.targetUserId).filter((id): id is string => id !== null);
-      const [posts, photos, comments, authors, reportedChallenges] = await Promise.all([
+      const [posts, photos, videos, comments, authors, reportedChallenges] = await Promise.all([
         db.select().from(workoutPosts).where(inArray(workoutPosts.id, ids("post"))),
         db.select().from(postPhotos).where(inArray(postPhotos.postId, ids("post"))).orderBy(postPhotos.position),
+        db.select({ postId: postVideos.postId }).from(postVideos).where(inArray(postVideos.postId, ids("post"))),
         db.select().from(postComments).where(inArray(postComments.id, ids("comment"))),
         db.select().from(users).where(inArray(users.id, authorIds)),
         db.select({ id: challenges.id, title: challenges.title }).from(challenges).where(inArray(challenges.id, ids("challenge"))),
@@ -74,6 +76,7 @@ export const adminModerationRoutes: FastifyPluginAsync = async (fastify) => {
                 ? {
                     text: [post.title, post.caption].filter(Boolean).join("\n"),
                     photo_url: post.photoUrl,
+                    video_url: videos.some((v) => v.postId === post.id) ? videoUrl(post.id) : null,
                     photo_urls: [
                       ...(post.photoUrl ? [post.photoUrl] : []),
                       ...photos.filter((p) => p.postId === post.id).map((p) => p.photoUrl),

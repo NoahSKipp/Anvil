@@ -51,6 +51,7 @@ import { FoodSearchModal } from "./components/nutrition/FoodSearchModal";
 import { AiMealParserModal } from "./components/nutrition/AiMealParserModal";
 import { BarcodeScannerModal } from "./components/nutrition/BarcodeScannerModal";
 import { FoodDetailModal } from "./components/nutrition/FoodDetailModal";
+import { VideoUploadNotice } from "./components/social/PostVideo";
 import { SharedRoutineModal, SharedRoutinePage } from "./components/workout/SharedRoutine";
 import { useSharedRoutine } from "./lib/shared-routine";
 import { OfflineNotice } from "./components/layout/OfflineNotice";
@@ -640,7 +641,12 @@ function AnvilApp() {
         onTabChange={navigateTab}
         onOpenQuickActions={() => setQuickActionOpen(true)}
         onOpenNotifications={() => setNotificationsOpen(true)}
-        notice={<OfflineNotice />}
+        notice={
+          <>
+            <OfflineNotice />
+            <VideoUploadNotice />
+          </>
+        }
         unreadNotifications={unreadNotifications}
         onOpenUpdateSettings={() => openSettingsSection("updates")}
         headerAction={

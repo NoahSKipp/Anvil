@@ -30,6 +30,7 @@ import {
   ChevronDown,
   ChevronRight,
   Dumbbell,
+  Film,
   Flame,
   Globe,
   ImagePlus,
@@ -69,6 +70,9 @@ import {
 import { useActiveWorkoutStore, type FinishResult } from "../../stores/active-workout-store";
 import { useAuthStore } from "../../stores/auth-store";
 import { apiGet, apiPatch, apiPut } from "../../lib/api";
+import { AddVideo } from "../social/PostVideo";
+import type { Clip } from "../../lib/video-clip";
+import { useVideoUpload } from "../../lib/video-upload";
 import { ImageCropModal } from "../ui/ImageCropModal";
 import { haptic } from "../../lib/haptics";
 import { isNativeAndroid } from "../../lib/platform";
@@ -1140,6 +1144,7 @@ export function ActiveWorkoutSheet({
   const [saveGymAdding, setSaveGymAdding] = useState(false);
   const [saveGymDraft, setSaveGymDraft] = useState("");
   const [savePhoto, setSavePhoto] = useState<string | null>(null);
+  const [saveClip, setSaveClip] = useState<Clip | null>(null);
   /** The picture as it was chosen, to adjust it once more */
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [cropping, setCropping] = useState(false);
@@ -1313,6 +1318,7 @@ export function ActiveWorkoutSheet({
     setSaveGymAdding(false);
     setSaveGymDraft("");
     setSavePhoto(null);
+    setSaveClip(null);
     setSaveSeconds(null);
     setSaveModalOpen(true);
   };
@@ -1342,6 +1348,7 @@ export function ActiveWorkoutSheet({
         }).catch(() => {});
       }
       setFinishSummary(result);
+      if (saveClip && result.post_id) void useVideoUpload.getState().send(result.post_id, saveClip);
       if (prefs.showStreak) setStreak(result.streak ?? null);
       void maybeAutoWriteWorkout({
         id: result.workout.id,
@@ -1358,7 +1365,7 @@ export function ActiveWorkoutSheet({
       queryClient.invalidateQueries({ queryKey: ["social-feed"] });
       toast(
         result.waiting
-          ? "Workout saved on this device. It is sent when you're back online."
+          ? `Workout saved on this device. It is sent when you're back online${saveClip ? ", without the video" : ""}.`
           : result.post_visibility === "private"
           ? "Workout saved privately"
           : "Workout saved & posted to feed!",
@@ -2164,6 +2171,27 @@ export function ActiveWorkoutSheet({
                 <ImagePlus className="w-4.5 h-4.5" /> Add a photo
               </button>
             )}
+            <AddVideo onClip={setSaveClip}>
+              {(pick) =>
+                saveClip ? (
+                  <div className="flex items-center gap-3 rounded-xl bg-well p-2">
+                    <img src={saveClip.poster} alt="" className="h-14 w-14 rounded-lg object-cover" />
+                    <span className="flex-1 text-sm text-ink">Video, {Math.round(saveClip.seconds)} seconds</span>
+                    <Button size="sm" variant="secondary" onClick={() => setSaveClip(null)}>
+                      Remove
+                    </Button>
+                  </div>
+                ) : pick && (
+                  <button
+                    type="button"
+                    onClick={pick}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-ink/15 py-5 text-sm text-ink-soft hover:border-ink/40 cursor-pointer"
+                  >
+                    <Film className="w-4.5 h-4.5" /> Add a short video
+                  </button>
+                )
+              }
+            </AddVideo>
 
             <div>
               <Label>Gym</Label>

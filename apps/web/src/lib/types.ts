@@ -502,6 +502,8 @@ export interface SocialPost {
   photo_url: string | null;
   /** More than one only for year in review posts, which have no workout. */
   photo_count?: number;
+  /** Missing from servers before 0.67 */
+  video?: { poster: string; seconds: number; width: number; height: number } | null;
   review_year?: number | null;
   /** Set for posts that announce a break, which have no workout. */
   break?: { start_date: string; end_date: string | null } | null;

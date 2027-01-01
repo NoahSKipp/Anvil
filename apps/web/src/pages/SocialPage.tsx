@@ -1,3 +1,4 @@
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -18,7 +19,11 @@ import {
   UserMinus,
   UserPlus,
   Users,
-  X, MapPin } from "lucide-react";
+  X, MapPin,
+  Film,
+  MoreVertical,
+  VideoOff,
+} from "lucide-react";
 import {
   Bar,
   BarChart,
@@ -67,6 +72,8 @@ import { EditWorkoutModal } from "../components/workout/EditWorkoutModal";
 import { CompareModal, ProfileMediaStrip, ProfileStatsPanel } from "../components/social/ProfileStats";
 import { CommentsModal } from "../components/social/CommentsModal";
 import { LikeButton } from "../components/social/LikeButton";
+import { AddVideo, PostVideo } from "../components/social/PostVideo";
+import { useVideoUpload } from "../lib/video-upload";
 import { PostPhotos } from "../components/social/PostPhotos";
 import { AvatarUploader } from "../components/social/AvatarUploader";
 import { ChallengesPanel } from "../components/social/ChallengesPanel";
@@ -128,6 +135,7 @@ function WorkoutPostCard({
   };
 
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmVideo, setConfirmVideo] = useState(false);
   const handleDeletePost = async () => {
     try {
       await apiDelete(`/api/v1/social/posts/${post.id}`);
@@ -153,7 +161,8 @@ function WorkoutPostCard({
     }
   };
   const [page, setPage] = useState(0);
-  const isPager = Boolean(post.photo_url && post.workout);
+  const pages = post.workout ? Number(Boolean(post.video)) + Number(Boolean(post.photo_url)) + 1 : 1;
+  const isPager = pages > 1;
   const hasHr = Boolean(
     post.workout?.avg_heart_rate_bpm || (post.workout?.heart_rate_samples?.length ?? 0) > 0
   );
@@ -230,20 +239,40 @@ function WorkoutPostCard({
               <Flag className="w-4 h-4" />
             </button>
           )}
-          {post.author.id === currentUserId && post.workout && (
-            <Button size="icon" variant="ghost" aria-label="Edit workout" onClick={() => void openEditor()}>
-              <Pencil className="w-3.5 h-3.5 text-ink-muted" />
-            </Button>
-          )}
           {post.author.id === currentUserId && (
-            <Button
-              size="icon"
-              variant="ghost"
-              aria-label="Delete post"
-              onClick={() => setConfirmDelete(true)}
-            >
-              <Trash2 className="w-3.5 h-3.5 text-danger" />
-            </Button>
+            <AddVideo onClip={(clip) => void useVideoUpload.getState().send(post.id, clip)}>
+              {(pick) => (
+                <DropdownMenu.Root>
+                  <DropdownMenu.Trigger asChild>
+                    <Button size="icon" variant="ghost" aria-label="Post options">
+                      <MoreVertical className="w-4 h-4 text-ink-muted" />
+                    </Button>
+                  </DropdownMenu.Trigger>
+                  <DropdownMenu.Portal>
+                    <DropdownMenu.Content align="end" className="z-50 min-w-48 rounded-xl bg-raised border border-ink/10 p-1 shadow-2xl text-sm text-ink">
+                      {post.workout && (
+                        <DropdownMenu.Item onSelect={() => void openEditor()} className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 cursor-pointer outline-none hover:bg-ink/[0.06]">
+                          <Pencil className="w-4 h-4 text-ink-muted" /> Edit workout
+                        </DropdownMenu.Item>
+                      )}
+                      {post.workout && !post.video && pick && (
+                        <DropdownMenu.Item onSelect={pick} className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 cursor-pointer outline-none hover:bg-ink/[0.06]">
+                          <Film className="w-4 h-4 text-ink-muted" /> Add a short video
+                        </DropdownMenu.Item>
+                      )}
+                      {post.video && (
+                        <DropdownMenu.Item onSelect={() => setConfirmVideo(true)} className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 cursor-pointer outline-none hover:bg-ink/[0.06]">
+                          <VideoOff className="w-4 h-4 text-ink-muted" /> Remove video
+                        </DropdownMenu.Item>
+                      )}
+                      <DropdownMenu.Item onSelect={() => setConfirmDelete(true)} className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-danger cursor-pointer outline-none hover:bg-ink/[0.06]">
+                        <Trash2 className="w-4 h-4" /> Delete post
+                      </DropdownMenu.Item>
+                    </DropdownMenu.Content>
+                  </DropdownMenu.Portal>
+                </DropdownMenu.Root>
+              )}
+            </AddVideo>
           )}
         </div>
       </div>
@@ -281,6 +310,7 @@ function WorkoutPostCard({
         onScroll={isPager ? (e) => setPage(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth)) : undefined}
         className={isPager ? "flex overflow-x-auto snap-x snap-mandatory no-scrollbar gap-2 items-start" : "contents"}
       >
+      {post.video && <PostVideo post={post} className={cn(isPager && "w-full shrink-0 snap-center")} />}
       {post.review_year ? <PostPhotos post={post} /> : post.photo_url && (
         <div className={cn("rounded-xl overflow-hidden border border-ink/[0.08] bg-canvas", isPager && "shrink-0 w-full snap-center")}>
           <img
@@ -402,7 +432,7 @@ function WorkoutPostCard({
       </div>
       {isPager && (
         <div className="flex justify-center gap-1.5 pt-2">
-          {[0, 1].map((i) => (
+          {Array.from({ length: pages }, (_, i) => (
             <span
               key={i}
               className={cn("w-1.5 h-1.5 rounded-full transition-colors", page === i ? "bg-ink" : "bg-ink/25")}
@@ -428,6 +458,20 @@ function WorkoutPostCard({
         title="Delete this post?"
         description={`The post, its likes and its comments are removed for good.${post.workout ? " The workout stays in your history." : post.break ? " Your break goes on." : ""}`}
         onConfirm={handleDeletePost}
+      />
+      <ConfirmModal
+        open={confirmVideo}
+        onOpenChange={setConfirmVideo}
+        title="Remove the video?"
+        description="The video is deleted from the server. The post stays."
+        onConfirm={async () => {
+          try {
+            await apiDelete(`/api/v1/social/posts/${post.id}/video`);
+            onRefresh();
+          } catch (err) {
+            toast(err instanceof Error ? err.message : "Could not remove the video", "error");
+          }
+        }}
       />
       <EditWorkoutModal
         workout={editing}

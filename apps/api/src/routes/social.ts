@@ -13,6 +13,7 @@ import {
   postComments,
   postLikes,
   postPhotos,
+  postVideos,
   routineExercises,
   routines,
   routineSets,
@@ -72,7 +73,7 @@ async function getAcceptedFriendIds(userId: string): Promise<string[]> {
 }
 
 /** The post, if this user may see it: their own, or shared with them by its visibility and the author's privacy. */
-async function findVisiblePost(postId: string, viewerId: string) {
+export async function findVisiblePost(postId: string, viewerId: string) {
   const db = getDb();
   const [row] = await db
     .select({ post: workoutPosts, isPrivate: users.isPrivate })
@@ -160,6 +161,14 @@ async function enrichPosts(
     .from(postPhotos)
     .where(inArray(postPhotos.postId, postIds))
     .groupBy(postPhotos.postId);
+  const videos = new Map(
+    (
+      await db
+        .select({ postId: postVideos.postId, poster: postVideos.poster, seconds: postVideos.seconds, width: postVideos.width, height: postVideos.height })
+        .from(postVideos)
+        .where(inArray(postVideos.postId, postIds))
+    ).map(({ postId, ...v }) => [postId, v])
+  );
   const morePhotos = new Map(photoRows.map((r) => [r.postId, r.n]));
 
   const likeRows = await db
@@ -475,6 +484,7 @@ async function enrichPosts(
     title: p.title,
     caption: p.caption,
     photo_url: p.photoUrl,
+    video: videos.get(p.id) ?? null,
     photo_count: (p.photoUrl ? 1 : 0) + (morePhotos.get(p.id) ?? 0),
     review_year: p.reviewYear,
     break: p.breakId ? breakMap.get(p.breakId) ?? null : null,

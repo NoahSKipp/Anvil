@@ -54,13 +54,15 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Anvil uses the camera to scan barcodes and to take photos of meals, progress and workouts.</string>
+	<string>Anvil uses the camera to scan barcodes and to take photos of meals, progress and workouts, or a video for a post.</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>Anvil shows your steps, sleep, heart rate, calories, weight and workouts next to your training.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Anvil can save your workouts, meals, water and weight to Apple Health.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Anvil connects to your own server when it runs in your home network.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Anvil records sound when you film a video for a post.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Anvil saves the share cards you make to your photos.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

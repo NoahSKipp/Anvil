@@ -1,4 +1,5 @@
 import {
+  customType,
   boolean,
   date,
   doublePrecision,
@@ -774,6 +775,24 @@ export const workoutPosts = pgTable(
       .where(sql`${table.breakId} IS NOT NULL`),
   ]
 );
+
+const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
+
+/** One short video per post, already made small on the phone. */
+export const postVideos = pgTable("post_videos", {
+  postId: uuid("post_id")
+    .primaryKey()
+    .references(() => workoutPosts.id, { onDelete: "cascade" }),
+  mime: text("mime").notNull(),
+  seconds: integer("seconds").notNull(),
+  width: integer("width").notNull(),
+  height: integer("height").notNull(),
+  bytes: integer("bytes").notNull(),
+  /** First picture as a data URL, shown until it plays */
+  poster: text("poster").notNull(),
+  data: bytea("data").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
 
 /** Pictures after the first one, which is on the post itself. Kept apart so that the feed stays small. */
 export const postPhotos = pgTable(

@@ -1,6 +1,7 @@
 import { useDeferredValue, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiDelete, apiGet, apiPost } from "../../lib/api";
+import { resolveApiUrl } from "../../lib/platform";
 import { Button, Card, Input, Label, Modal, Skeleton, useToast } from "../ui/primitives";
 
 interface Account {
@@ -16,7 +17,7 @@ interface ReportedItem {
   target_type: "user" | "post" | "comment" | "challenge";
   target_id: string;
   author: Account | null;
-  content: { text: string; photo_url: string | null; photo_urls?: string[] } | null;
+  content: { text: string; photo_url: string | null; photo_urls?: string[]; video_url?: string | null } | null;
   reports: Array<{ reason: string; details: string | null; reporter: string; created_at: string }>;
 }
 
@@ -134,6 +135,7 @@ export function ModerationCard() {
                 <div className="space-y-2 rounded-xl bg-well p-3">
                   <p className="whitespace-pre-line break-words text-sm text-ink-soft">{item.content.text || "No text"}</p>
                   <div className="flex gap-2 overflow-x-auto">
+                    {item.content.video_url && <video src={resolveApiUrl(item.content.video_url)} controls playsInline preload="metadata" className="max-h-64 shrink-0 rounded-lg" />}
                     {(item.content.photo_urls ?? [item.content.photo_url]).map(
                       (src, i) => src && <img key={i} src={src} alt="Reported photo" className="max-h-64 shrink-0 rounded-lg object-contain" />
                     )}

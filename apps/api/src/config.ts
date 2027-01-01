@@ -47,6 +47,9 @@ const EnvSchema = z.object({
   RATE_LIMIT: boolEnv("true"),
   // Meals each person may have analyzed per day with the server's own AI key
   AI_DAILY_LIMIT: z.coerce.number().int().min(0).default(100),
+  // Videos in posts: largest size of one, and all of one person together. 0 turns videos off.
+  POST_VIDEO_MAX_MB: z.coerce.number().int().min(0).max(200).default(25),
+  POST_VIDEO_USER_MB: z.coerce.number().int().min(0).default(500),
   // Lets everyone, not only administrators, point the server at an AI address of their choice.
   // Only for servers where you know every user: it gives them access to your network.
   ALLOW_USER_AI_URLS: boolEnv("false"),
