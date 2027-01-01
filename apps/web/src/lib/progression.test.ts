@@ -42,6 +42,19 @@ describe("progression engine", () => {
     expect(s.reps).toBe(7);
   });
 
+  it("speaks the effort scale the person logs in", () => {
+    const words = (effort: "rpe" | "rir", sets: Parameters<typeof session>[1]) =>
+      suggestProgression({ ...base, effort, sessions: [session(3, sets)] })!.reasons.join(" ");
+    const all: Array<Parameters<typeof session>[1]> = [[[100, 8, 8], [100, 8, 9]], [[100, 8, 9.5], [100, 8, 10]], [[100, 4]]];
+    for (const sets of all) {
+      expect(words("rir", sets)).toContain("RIR");
+      expect(words("rir", sets)).not.toContain("RPE");
+      expect(words("rpe", sets)).toContain("RPE");
+      expect(words("rpe", sets)).not.toContain("RIR");
+    }
+    expect(words("rir", all[0])).toContain("avg RIR 1.5");
+  });
+
   it("holds the load instead of jumping when the top reps were a grind", () => {
     const s = suggestProgression({ ...base, sessions: [session(3, [[100, 8, 9.5], [100, 8, 10]])] })!;
     expect(s.action).toBe("add_reps");

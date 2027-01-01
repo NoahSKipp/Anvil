@@ -12,6 +12,7 @@ import {
 import type { LoadView } from "../../lib/exercise-load";
 import type { Routine, WorkoutExercise } from "../../lib/types";
 import { useActiveWorkoutStore } from "../../stores/active-workout-store";
+import { useAuthStore } from "../../stores/auth-store";
 import { usePlateaus } from "./PlateauCard";
 import { cn } from "../ui/primitives";
 
@@ -42,6 +43,7 @@ export function ProgressionChip({
 }) {
   const updateSet = useActiveWorkoutStore((s) => s.updateSet);
   const [open, setOpen] = useState(false);
+  const effort = useAuthStore((s) => s.user?.rpe_mode) ?? "rpe";
   const plateau = usePlateaus()?.find((p) => p.exercise_id === ex.exercise_id);
   const eligible = show && (ex.tracking_type === "weight_reps" || ex.tracking_type === "bodyweight_reps");
 
@@ -81,8 +83,9 @@ export function ProgressionChip({
       repRange: routineRange ?? defaultRepRange(ex.primary_muscle, ex.equipment),
       step: defaultStep(ex.equipment, unit),
       base: load.adds ? load.start : 0,
+      effort,
     });
-  }, [data, unit, ex.primary_muscle, ex.equipment, routineRange, load.adds, load.start]);
+  }, [data, unit, ex.primary_muscle, ex.equipment, routineRange, load.adds, load.start, effort]);
 
   const plateauLine = plateau && (
     <button type="button" onClick={onOpenDetail} className="flex min-h-9 w-full items-center text-left text-xs text-ink-soft cursor-pointer">

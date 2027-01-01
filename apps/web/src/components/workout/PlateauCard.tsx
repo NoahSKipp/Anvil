@@ -3,6 +3,7 @@ import { ChevronRight, ExternalLink } from "lucide-react";
 import { apiGet } from "../../lib/api";
 import { plateauAdvice, plateauText, type Advice, type Plateau } from "../../lib/plateau";
 import { useWorkoutPrefs } from "../../lib/workout-prefs";
+import { useAuthStore } from "../../stores/auth-store";
 import { Card } from "../ui/primitives";
 
 /** Every lift that stands still; none when the hints are off. One request serves the whole app. */
@@ -37,10 +38,11 @@ function AdviceItem({ advice }: { advice: Advice }) {
 
 /** On the exercise page: that a lift stands still, and what the user's own log says about why. */
 export function PlateauCard({ exerciseId, unit }: { exerciseId: string; unit: "kg" | "lb" }) {
+  const effort = useAuthStore((s) => s.user?.rpe_mode) ?? "rpe";
   const plateau = usePlateaus()?.find((p) => p.exercise_id === exerciseId);
   if (!plateau) return null;
   const { title, text } = plateauText(plateau, unit);
-  const { change, know } = plateauAdvice(plateau);
+  const { change, know } = plateauAdvice(plateau, effort);
   return (
     <section className="space-y-4 rounded-2xl bg-surface p-4">
       <div>

@@ -1,4 +1,4 @@
-import { formatWeight } from "@anvil/shared";
+import { formatWeight, rpeToRir } from "@anvil/shared";
 
 export interface PlateauSign {
   id: string;
@@ -40,8 +40,12 @@ const SOURCES = {
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, "0")}`;
 const hours = (minutes: number) => `${Math.floor(minutes / 60)} h ${Math.round(minutes % 60)} min`;
 
+/** Effort in the scale the person logs; the server always reports RPE. */
+type Effort = "rpe" | "rir";
+const effortText = (rpe: number, effort: Effort) => (effort === "rir" ? `RIR ${rpeToRir(rpe)}` : `RPE ${rpe}`);
+
 /** In order of how directly each one bears on strength. */
-const ADVICE: Array<{ id: string; make: (value: number) => Omit<Advice, "id"> }> = [
+const ADVICE: Array<{ id: string; make: (value: number, effort: Effort) => Omit<Advice, "id"> }> = [
   {
     id: "rest",
     make: (v) => ({
@@ -76,17 +80,17 @@ const ADVICE: Array<{ id: string; make: (value: number) => Omit<Advice, "id"> }>
   },
   {
     id: "hard",
-    make: (v) => ({
+    make: (v, effort) => ({
       title: "Stop a rep or two earlier",
-      text: `Your sets average RPE ${v}, so nearly all go to the limit. Strength gains were similar with a few reps left in the tank, so you can hold back without losing progress.`,
+      text: `Your sets average ${effortText(v, effort)}, so nearly all go to the limit. Strength gains were similar with a few reps left in the tank, so you can hold back without losing progress.`,
       source: SOURCES.failure,
     }),
   },
   {
     id: "easy",
-    make: (v) => ({
+    make: (v, effort) => ({
       title: "Push closer to your limit",
-      text: `Your sets average RPE ${v}, which leaves more than 3 reps in the tank. Muscle growth gets better the closer a set comes to failure.`,
+      text: `Your sets average ${effortText(v, effort)}, which leaves more than 3 reps in the tank. Muscle growth gets better the closer a set comes to failure.`,
       source: SOURCES.failure,
     }),
   },
@@ -109,11 +113,11 @@ const ADVICE: Array<{ id: string; make: (value: number) => Omit<Advice, "id"> }>
 ];
 
 /** At most three things to change, then what helps to judge the plateau. */
-export function plateauAdvice(p: Plateau): { change: Advice[]; know: Advice[] } {
+export function plateauAdvice(p: Plateau, effort: Effort = "rpe"): { change: Advice[]; know: Advice[] } {
   const value = (id: string) => p.signs.find((s) => s.id === id)?.value;
   const change = ADVICE.flatMap((a) => {
     const v = value(a.id);
-    return v === undefined ? [] : [{ id: a.id, ...a.make(v) }];
+    return v === undefined ? [] : [{ id: a.id, ...a.make(v, effort) }];
   }).slice(0, 3);
 
   const know: Advice[] = [];

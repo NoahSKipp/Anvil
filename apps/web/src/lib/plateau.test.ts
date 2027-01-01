@@ -21,3 +21,9 @@ it("words numbers readably and always names a source", () => {
   for (const a of [...change, ...know]) expect(a.source.url).toMatch(/^https:/);
   expect(plateauText({ ...base, status: "declining", change_pct: -6.2 }, "kg").text).toContain("about 6%");
 });
+
+it("speaks the effort scale the person logs in", () => {
+  const p = { ...base, signs: [{ id: "hard", value: 9.6 }] };
+  expect(plateauAdvice(p, "rir").change[0].text).toContain("RIR 0.4,");
+  expect(plateauAdvice(p, "rpe").change[0].text).toContain("RPE 9.6,");
+});

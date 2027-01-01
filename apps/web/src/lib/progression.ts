@@ -113,10 +113,14 @@ export function suggestProgression(opts: {
   step: number;
   /** Fixed weight of the machine; steps are counted from here, so the suggestion can be loaded. */
   base?: number;
+  /** The scale the person logs effort in; the reasons speak the same one. */
+  effort?: "rpe" | "rir";
   now?: number;
 }): ProgressionSuggestion | null {
   const { unit, repRange, step } = opts;
   const base = opts.base ?? 0;
+  const rir = opts.effort === "rir";
+  const scale = rir ? "RIR" : "RPE";
   const snap = (w: number) => base + Math.max(0, roundToStep(w - base, step));
   const toUnit = (kg: number) => (unit === "lb" ? kg * LB_PER_KG : kg);
   const toKg = (v: number) => (unit === "lb" ? v / LB_PER_KG : v);
@@ -181,8 +185,8 @@ export function suggestProgression(opts: {
     action = "increase";
     weight = topW + jump;
     reps = Math.min(repRange.max, Math.max(repRange.min, repsAtWeight(last.e1rm, weight)));
-    reasons.push(`Every working set reached ${repRange.max} reps at ${fmt(topW)}${avgRpe !== null ? ` (avg RPE ${avgRpe.toFixed(1)})` : ""}.`);
-    reasons.push(`Add ${fmt(jump)} (~${Math.round((jump / topW) * 1000) / 10} %) and aim for about ${reps} reps; your estimated 1RM of ${fmt(last.e1rm)} predicts that at 2 reps in reserve.`);
+    reasons.push(`Every working set reached ${repRange.max} reps at ${fmt(topW)}${avgRpe !== null ? ` (avg ${scale} ${(rir ? Math.max(0, 10 - avgRpe) : avgRpe).toFixed(1)})` : ""}.`);
+    reasons.push(`Add ${fmt(jump)} (~${Math.round((jump / topW) * 1000) / 10} %) and aim for about ${reps} reps; your estimated 1RM of ${fmt(last.e1rm)} predicts that at ${rir ? "RIR 2" : "RPE 8"}.`);
   } else if (missed) {
     action = "hold";
     reps = repRange.min;
@@ -193,7 +197,7 @@ export function suggestProgression(opts: {
     reps = Math.min(repRange.max, minReps + 1);
     reasons.push(`Your weakest set at ${fmt(topW)} was ${minReps} reps; the range is ${repRange.min}-${repRange.max}.`);
     reasons.push(`Stay at ${fmt(topW)} and add a rep per set until every set reaches ${repRange.max}, then add load.`);
-    if (grinding) reasons.push("Last session felt maximal (RPE 9.5+), so hold the load rather than jumping.");
+    if (grinding) reasons.push(`Last session felt maximal (${rir ? "RIR 0.5 or less" : "RPE 9.5+"}), so hold the load rather than jumping.`);
   }
 
   if (status === "stalled" && action !== "deload") {
@@ -210,7 +214,11 @@ export function suggestProgression(opts: {
   weight = snap(weight);
   const rpeCount = hist.slice(0, 3).filter((h) => h.working.some((x) => x.rpe !== null)).length;
   const confidence: ProgressionSuggestion["confidence"] = hist.length >= 3 && rpeCount >= 2 ? "high" : hist.length >= 2 ? "medium" : "low";
-  if (rpes.length === 0) reasons.push("No RPE was logged, so 2 reps in reserve is assumed; logging RPE sharpens these suggestions.");
+  if (rpes.length === 0) reasons.push(
+    rir
+      ? "No RIR was logged, so RIR 2 is assumed; logging RIR sharpens these suggestions."
+      : "No RPE was logged, so RPE 8 is assumed; logging RPE sharpens these suggestions."
+  );
 
   return {
     action,
