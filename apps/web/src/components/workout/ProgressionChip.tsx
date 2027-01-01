@@ -121,14 +121,16 @@ export function ProgressionChip({
 
   return (
     <div className="px-3">
-      <div className="flex items-center gap-1">
+      <div className="flex items-center gap-1 pb-2 pt-1">
         {before}
-        <span className="mx-1.5 h-4 w-px shrink-0 bg-ink/15" />
-        <button type="button" onClick={apply} className="inline-flex h-9 min-w-0 items-center gap-1.5 text-left text-sm cursor-pointer" title="Tap to fill your open sets">
-          <Icon className={cn("w-4 h-4 shrink-0", down ? "text-warning" : "text-ink-muted")} />
-          <span className="sr-only">{ACTION_LABEL[suggestion.action]}</span>
-          <span className="truncate font-semibold text-ink tabular-nums">
+        <span className="mx-2 h-8 w-px shrink-0 bg-ink/15" />
+        <button type="button" onClick={apply} className="inline-flex min-h-12 min-w-0 items-center gap-2.5 text-left cursor-pointer" title="Tap to fill your open sets">
+          <Icon className={cn("w-5 h-5 shrink-0", down ? "text-warning" : "text-ink")} />
+          <span className="min-w-0">
+          <span className="block text-xs text-ink-muted">{ACTION_LABEL[suggestion.action]}</span>
+          <span className="block truncate font-stat text-2xl font-bold leading-tight text-ink">
             {load.adds ? `+${load.show(suggestion.weight_kg)}` : suggestion.weight} {unit} × {suggestion.reps}
+          </span>
           </span>
         </button>
         <button
