@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { Pause, Play } from "lucide-react";
+import { Crop, Pause, Play, Scissors, Volume2, VolumeX } from "lucide-react";
 import { SHORTEST, firstRange, moveEnd, slide, stripSpan, type Range } from "../../lib/clip-range";
 import { cutTransform } from "../../lib/crop";
 import { closeVideo, makeClip, openVideo, seekTo, type Clip } from "../../lib/video-clip";
 import { CropControls, CropStage, framed, startFraming, type Framing } from "../ui/crop-stage";
-import { Button, Modal, Toggle, cn, useToast } from "../ui/primitives";
+import { Button, Modal, cn, useToast } from "../ui/primitives";
 
 /** What was chosen, so the same video can be changed again. */
 export interface VideoEdit {
@@ -13,7 +13,7 @@ export interface VideoEdit {
   sound: boolean;
 }
 
-const PICTURES = 8;
+const PICTURES = 10;
 const clock = (seconds: number) => {
   const tenths = Math.round(seconds * 10);
   return `${Math.floor(tenths / 600)}:${((tenths % 600) / 10).toFixed(1).padStart(4, "0")}`;
@@ -45,6 +45,8 @@ export function VideoEditorModal({
   const [share, setShare] = useState<number | null>(null);
   const frame = useRef<HTMLCanvasElement>(null);
   const playhead = useRef<HTMLDivElement>(null);
+  const time = useRef<HTMLSpanElement>(null);
+  const [tool, setTool] = useState<"trim" | "crop">("trim");
   const job = useRef<AbortController | null>(null);
   const now = useRef({ range, framing });
   now.current = { range, framing };
@@ -101,6 +103,7 @@ export function VideoEditorModal({
         const at = Math.min(1, Math.max(0, (video.currentTime - r.start) / (r.end - r.start)));
         playhead.current.style.left = `${at * 100}%`;
       }
+      if (time.current) time.current.textContent = clock(Math.min(r.end - r.start, Math.max(0, video.currentTime - r.start)));
       id = requestAnimationFrame(draw);
     };
     draw();
@@ -150,18 +153,15 @@ export function VideoEditorModal({
         <p className="text-sm text-ink">{problem}</p>
       ) : (
         <div className="space-y-4">
-          <CropStage size={size} framing={framing} onChange={setFraming} canvasRef={frame} label="Your video as it will look" disabled={share !== null} height={36}>
-            {share === null && (
-              <button
-                type="button"
-                onClick={toggle}
-                aria-label={playing ? "Pause" : "Play"}
-                className="absolute bottom-2 left-2 flex h-11 w-11 items-center justify-center rounded-full bg-black/60 text-white cursor-pointer"
-              >
-                {playing ? <Pause className="h-5 w-5 fill-current" /> : <Play className="ml-0.5 h-5 w-5 fill-current" />}
-              </button>
-            )}
-          </CropStage>
+          <CropStage
+            size={size}
+            framing={framing}
+            onChange={setFraming}
+            canvasRef={frame}
+            label="Your video as it will look"
+            disabled={share !== null}
+            height={46}
+          />
 
           {share !== null ? (
             <>
@@ -175,14 +175,67 @@ export function VideoEditorModal({
             </>
           ) : (
             <>
-              {video && <Timeline file={file} length={length} longest={longest} range={range} onChange={change} playhead={playhead} />}
-              <CropControls size={size} framing={framing} onChange={setFraming} />
-              <div className="flex items-center justify-between gap-3 text-sm text-ink">
-                <span>
-                  Keep the sound
-                  <span className="block text-xs text-ink-muted">Off also leaves out the gym's music and other people's voices.</span>
-                </span>
-                <Toggle checked={sound} onChange={setSound} ariaLabel="Keep the sound" />
+              <div className="grid grid-cols-3 items-center text-sm tabular-nums text-ink-muted">
+                <span ref={time}>{clock(0)}</span>
+                <button
+                  type="button"
+                  onClick={toggle}
+                  disabled={!video}
+                  aria-label={playing ? "Pause" : "Play"}
+                  className="mx-auto flex h-11 w-11 items-center justify-center rounded-full text-ink cursor-pointer hover:bg-ink/[0.06]"
+                >
+                  {playing ? <Pause className="h-6 w-6 fill-current" /> : <Play className="ml-0.5 h-6 w-6 fill-current" />}
+                </button>
+                <span className="text-right">{video ? clock(seconds) : ""}</span>
+              </div>
+              {/* Both tools keep the same height, so the picture doesn't jump */}
+              <div className="min-h-32">
+                {tool === "crop" ? (
+                  <CropControls size={size} framing={framing} onChange={setFraming} />
+                ) : (
+                  video && (
+                    <Timeline
+                      file={file}
+                      length={length}
+                      longest={longest}
+                      range={range}
+                      onChange={change}
+                      onSeek={(t) => change(range, t)}
+                      playhead={playhead}
+                    />
+                  )
+                )}
+              </div>
+              <div className="grid grid-cols-3 gap-1 rounded-xl border border-ink/[0.06] bg-well p-1">
+                {(
+                  [
+                    ["trim", "Trim", Scissors],
+                    ["crop", "Crop", Crop],
+                  ] as const
+                ).map(([id, label, Icon]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={tool === id}
+                    onClick={() => setTool(id)}
+                    className={cn(
+                      "flex h-11 items-center justify-center gap-2 rounded-lg text-sm font-semibold cursor-pointer transition-colors",
+                      tool === id ? "bg-primary text-on-primary" : "text-ink-muted hover:text-ink"
+                    )}
+                  >
+                    <Icon className="h-4 w-4" /> {label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={sound}
+                  aria-label="Keep the sound"
+                  onClick={() => setSound(!sound)}
+                  className="flex h-11 items-center justify-center gap-2 rounded-lg text-sm font-semibold text-ink-muted cursor-pointer hover:text-ink"
+                >
+                  {sound ? <Volume2 className="h-4 w-4 text-ink" /> : <VolumeX className="h-4 w-4" />} {sound ? "Sound on" : "Muted"}
+                </button>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <Button variant="secondary" onClick={onClose}>
@@ -200,12 +253,15 @@ export function VideoEditorModal({
   );
 }
 
+type Part = "start" | "end" | "all" | "playhead";
+
 function Timeline({
   file,
   length,
   longest,
   range,
   onChange,
+  onSeek,
   playhead,
 }: {
   file: File;
@@ -213,13 +269,14 @@ function Timeline({
   longest: number;
   range: Range;
   onChange: (next: Range, show: number) => void;
+  onSeek: (seconds: number) => void;
   playhead: React.RefObject<HTMLDivElement | null>;
 }) {
   const span = stripSpan(length, longest);
   const [from, setFrom] = useState(() => Math.min(Math.max(0, (range.start + range.end - span) / 2), length - span));
   const [pictures, setPictures] = useState<string[]>([]);
   const strip = useRef<HTMLDivElement>(null);
-  const held = useRef<{ x: number; range: Range; what: "start" | "end" | "all" } | null>(null);
+  const held = useRef<{ x: number; range: Range; what: Part; moved: boolean } | null>(null);
   const seconds = range.end - range.start;
   const full = length > longest && seconds >= longest - 0.05;
 
@@ -254,10 +311,12 @@ function Timeline({
   }, [file, from, span, length]);
 
   const pct = (t: number) => `${((t - from) / span) * 100}%`;
-  const apply = (what: "start" | "end" | "all", r: Range, to: number) => {
+  const apply = (what: Part, r: Range, to: number) => {
     // Nothing leaves the strip while it is being dragged
     const at = Math.min(from + span, Math.max(from, to));
-    if (what === "all") {
+    if (what === "playhead") {
+      onSeek(Math.min(r.end, Math.max(r.start, at)));
+    } else if (what === "all") {
       const next = slide(r, Math.min(from + span - (r.end - r.start), at), length);
       onChange(next, next.start);
     } else {
@@ -265,19 +324,28 @@ function Timeline({
       onChange(next, next[what]);
     }
   };
-  const grab = (what: "start" | "end" | "all") => ({
+  const timeAt = (x: number) => {
+    const box = strip.current!.getBoundingClientRect();
+    return from + ((x - box.left) / box.width) * span;
+  };
+  const grab = (what: Part) => ({
     onPointerDown: (e: React.PointerEvent) => {
       e.stopPropagation();
       e.currentTarget.setPointerCapture(e.pointerId);
-      held.current = { x: e.clientX, range, what };
+      held.current = { x: e.clientX, range, what, moved: false };
     },
     onPointerMove: (e: React.PointerEvent) => {
       const h = held.current;
-      if (!h || !strip.current) return;
-      const moved = ((e.clientX - h.x) / strip.current.getBoundingClientRect().width) * span;
-      apply(h.what, h.range, (h.what === "end" ? h.range.end : h.range.start) + moved);
+      if (!h || (!h.moved && Math.abs(e.clientX - h.x) < 4)) return;
+      h.moved = true;
+      if (h.what === "playhead") return apply(h.what, h.range, timeAt(e.clientX));
+      apply(h.what, h.range, (h.what === "end" ? h.range.end : h.range.start) + timeAt(e.clientX) - timeAt(h.x));
     },
-    onPointerUp: () => (held.current = null),
+    onPointerUp: (e: React.PointerEvent) => {
+      // A tap on the pictures goes to that moment
+      if (held.current?.what === "all" && !held.current.moved) apply("playhead", range, timeAt(e.clientX));
+      held.current = null;
+    },
     onPointerCancel: () => (held.current = null),
   });
   const handle = (what: "start" | "end") => (
@@ -296,38 +364,37 @@ function Timeline({
         e.preventDefault();
         apply(what, range, range[what] + by);
       }}
-      // Wider than it looks, for fingers
-      className={cn("absolute inset-y-0 z-10 flex w-8 touch-none cursor-ew-resize items-center", what === "start" ? "-left-5 justify-end" : "-right-5 justify-start")}
+      // Lies outside the kept part, so a short clip can still be grabbed at both ends; wider than it looks
+      className={cn(
+        "absolute -inset-y-1 z-20 flex w-9 touch-none cursor-ew-resize outline-none focus-visible:ring-2 focus-visible:ring-accent",
+        what === "start" ? "right-full justify-end" : "left-full justify-start"
+      )}
     >
-      <span className={cn("flex h-full w-3 items-center justify-center bg-primary", what === "start" ? "rounded-l-lg" : "rounded-r-lg")}>
-        <span className="h-5 w-0.5 rounded-full bg-on-primary/60" />
+      <span className={cn("flex h-full w-6 items-center justify-center gap-[3px] bg-primary", what === "start" ? "rounded-l-lg" : "rounded-r-lg")}>
+        <span className="h-5 w-0.5 rounded-full bg-on-primary" />
+        <span className="h-5 w-0.5 rounded-full bg-on-primary" />
       </span>
     </div>
   );
 
   return (
     <div className="space-y-2">
-      <div className="flex items-baseline justify-between text-sm tabular-nums">
-        <span className="text-ink-muted">
-          {clock(range.start)} to {clock(range.end)}
-        </span>
-        <span className="font-semibold text-ink">{seconds.toFixed(1)} s</span>
-      </div>
-      <div className="px-3">
-        <div ref={strip} className="relative h-14 select-none">
-          <div className="absolute inset-0 flex overflow-hidden rounded-md bg-well">
+      <div className="px-6 py-2">
+        <div ref={strip} className="relative h-16 select-none">
+          <div className="absolute inset-0 flex overflow-hidden bg-well">
             {Array.from({ length: PICTURES }, (_, i) => (
               <div key={i} className="h-full flex-1 bg-cover bg-center" style={pictures[i] ? { backgroundImage: `url(${pictures[i]})` } : undefined} />
             ))}
           </div>
-          <div className="absolute inset-y-0 left-0 rounded-l-md bg-canvas/75" style={{ width: pct(range.start) }} />
-          <div className="absolute inset-y-0 right-0 rounded-r-md bg-canvas/75" style={{ left: pct(range.end) }} />
+          <div className="absolute inset-y-0 left-0 bg-canvas/75" style={{ width: pct(range.start) }} />
+          <div className="absolute inset-y-0 right-0 bg-canvas/75" style={{ left: pct(range.end) }} />
           <div className="absolute inset-y-0" style={{ left: pct(range.start), width: `${(seconds / span) * 100}%` }}>
-            <div {...grab("all")} className="absolute inset-0 touch-none cursor-grab border-y-[3px] border-primary active:cursor-grabbing">
-              <div ref={playhead} className="absolute inset-y-0 w-0.5 bg-accent" />
-            </div>
+            <div {...grab("all")} className="absolute -inset-y-1 inset-x-0 touch-none cursor-grab border-y-4 border-primary active:cursor-grabbing" />
             {handle("start")}
             {handle("end")}
+            <div ref={playhead} {...grab("playhead")} className="absolute -inset-y-2 z-10 -ml-3 flex w-6 touch-none cursor-ew-resize justify-center">
+              <span className="h-full w-1 rounded-full bg-accent shadow-[0_0_0_1px_rgb(0_0_0/0.35)]" />
+            </div>
           </div>
         </div>
       </div>
@@ -355,10 +422,10 @@ function Timeline({
       )}
       <p className="text-xs text-ink-muted">
         {full
-          ? `A clip can be ${longest} seconds at most. Move the frame to choose which part.`
+          ? `A clip can be ${longest} seconds at most. Slide the frame to choose which part.`
           : length <= SHORTEST
             ? "This video is too short to cut."
-            : "Drag the ends to cut it, or the middle to move it."}
+            : `Keeps ${clock(range.start)} to ${clock(range.end)}. Drag the ends to cut it.`}
       </p>
     </div>
   );
