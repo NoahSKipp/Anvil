@@ -1,0 +1,14 @@
+import json,re
+O=json.load(open('ours.json'));M=json.load(open('out/index.json'));own={'bayesian-cable-curl','outdoor-cycling','swimming','dumbbell-floor-press','outdoor-run','hiking','split-squat'}
+n=lambda m:m.replace('_',' ')
+cards=[]
+for e in O:
+    s=e['slug']
+    if s not in M:continue
+    fr=[open(f'out/{s}-{i+1}.svg').read() for i in range(M[s]['frames'])]
+    fr=[re.sub(r'<style>.*?</style>','',t).replace('<svg ','<svg class="f%d" '%i) for i,t in enumerate(fr)]
+    cards.append(f'<figure data-g="{M[s]["primary"][0]}"{" data-own" if s in own else ""}><div class="a n{len(fr)}">{"".join(fr)}</div><figcaption><b>{e["name"]}</b><span><i>{", ".join(map(n,M[s]["primary"]))}</i>{" · "+", ".join(map(n,M[s]["secondary"])) if M[s]["secondary"] else ""}</span></figcaption></figure>')
+css='''*{box-sizing:border-box}body{margin:0;background:#14181a;color:#eef0ea;font:15px/1.35 "Barlow Condensed","Arial Narrow",system-ui,sans-serif;padding:20px 16px 40px}h1{font-size:30px;margin:0 0 4px;font-weight:600}p{margin:0 0 16px;color:#aab2b0}p i{font-style:normal;color:#ff6b3d}p u{text-decoration:none;color:#c9714f}main{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(var(--w,160px),1fr))}figure{margin:0;background:#23292c;border-radius:10px;overflow:hidden}.a{position:relative;aspect-ratio:1;display:block}.a svg{position:absolute;inset:0;width:100%;height:100%}.n2 .f1{animation:y 2.4s infinite}.n2 .f0{animation:x 2.4s infinite}@keyframes x{0%,42%{opacity:1}50%,92%{opacity:0}100%{opacity:1}}@keyframes y{0%,42%{opacity:0}50%,92%{opacity:1}100%{opacity:0}}figcaption{padding:6px 10px 10px}b{display:block;font-weight:600;font-size:16px}span{color:#c08a73;font-size:13px}span i{font-style:normal;color:#ff6b3d}footer{margin-top:24px;color:#8d9795;font-size:13px}a{color:inherit}.b,.s,.p{fill-rule:evenodd}.b{fill:#3a4348}.s{fill:#9c5038}.p{fill:#ff6b3d}.l{fill:none;stroke:#eef0ea;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}.sheet .a{aspect-ratio:2}.sheet .a svg{position:static;width:50%;float:left;animation:none}.sheet .n1 svg{float:none;display:block;margin:auto}'''
+foot='Based on <a href="https://github.com/bryllim/workout-guide">Workout Guide</a> by <a href="https://bryllim.com">Bryl Lim</a> and <a href="https://github.com/everkinetic/data">Everkinetic</a>, CC BY-SA 4.0. Changed: lines redrawn at one width, frames aligned, muscles coloured, some drawings combined or new.'
+open('gallery.html','w').write(f'<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Anvil exercise drawings</title><style>{css}</style><body><h1>Anvil exercise drawings</h1><p><i>Orange</i>: main muscle. <u>Brown</u>: also working.</p><main>{"".join(cards)}</main><footer>{foot}</footer></body></html>')
+print(len(cards))
