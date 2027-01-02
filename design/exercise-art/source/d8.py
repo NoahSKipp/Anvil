@@ -41,14 +41,14 @@ def scol(t):
 def swim():
     def fr(i):
         hip=(300,236);nb=(162,222);T,t=torso(hip,nb,-4,1);m=scol(t);hc=(106,222);H=head(hc,-84,-1);nk=neck(t,hc,1,np.array((126,220)))
-        T=mus(T,m['lats'],m['upper_back']+m['chest'])
+        T=mus(T,m['lats'],m['chest'])
         k=(8,-8) if i==0 else (-8,8)
         def lg(o):return leg((306,236),(406,240+o),(500,246+o*2.2),-1,-82 if 0 else 0)
         L=[];
         for o in (k[1],k[0]):
             g=lg(o);a=np.array((500,246+o*2.2));ft=outline(cr([a+[-6,-9],a+[12,-7],a+[34,-1],a+[44,3],a+[42,8],a+[26,9],a+[8,10],a+[-6,9]],True),[np.array([a+[30,4],a+[39,6]])]);L.append([ft,g[0][0],g[0][2],g[0][3]])
         def ar(sh,el,wr,s,grip=False):
-            a=arm(sh,el,wr,s,grip=grip);return [mus(a[0],a[3]['shoulders'],a[3]['triceps']),a[1],a[2]]
+            a=arm(sh,el,wr,s,grip=grip);return [mus(a[0],(),a[3]['shoulders']+a[3]['triceps']),a[1],a[2]]
         ahead=ar((172,222),(100,202),(36,214),1)
         pull=ar((180,232),(206,300),(262,330),1)
         rec=ar((180,222),(228,154),(172,128),1) 
@@ -106,14 +106,14 @@ def ground(y,sl=0,x0=20,x1=490):
 @ex('outdoor-run')
 def run_():
     def fr(i):
-        B,t=upright((238,250),(262,108),(284,62),3,8)
-        front=((318,374),-14);rear=((112,352),62)
+        B,t=upright((234,246),(270,106),(296,62),4,12)
+        front=((296,366),16);rear=((122,414),38)
         n,f=(front,rear) if i==0 else (rear,front)
-        N=legs((236,254),*n);Fa=legs((244,254),*f)
-        back=((192,190),(238,236));ahead=((288,198),(338,158))
+        N=legs((232,250),*n);Fa=legs((240,250),*f)
+        back=((192,182),(232,234));ahead=((292,200),(342,160))
         na,fa=(back,ahead) if i==0 else (ahead,back)
-        A=arms((246,138),*na)[0];C=arms((262,142),*fa)[0]
-        return ground(452)+C+Fa+B+glu(B,N)+A
+        A=arms((254,138),*na)[0];C=arms((270,142),*fa)[0]
+        return ground(450)+C+Fa+B+glu(B,N)+A
     return [fr(0),fr(1)]
 @ex('hiking')
 def hike():

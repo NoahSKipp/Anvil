@@ -18,5 +18,8 @@ Direct dependencies are open-source packages installed from npm. Run `pnpm licen
 - Open Food Facts: Open Database Licence (ODbL). Attribution required. Country sub-sites (for example de, es, fr) are used for region-aware search. Contributions made in the app ("community products") stay on your own server and are not uploaded to Open Food Facts.
 - USDA FoodData Central: public domain (CC0).
 
+## Exercise drawings
+The drawings in `apps/web/public/exercise-drawings` are licensed under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/), not under the licence of the app's code. They are adapted from Workout Guide by Bryl Lim (https://bryllim.com, https://github.com/bryllim/workout-guide) and Everkinetic (https://github.com/everkinetic/data). Changes and the drawings made from scratch are listed in `design/exercise-art/README.md`. The app names the authors in Settings, under Credits.
+
 ## Exercise media
 The Google Play build ships **without** remote exercise images or animations. The self-hosted build can load GIFs from community datasets (`ExerciseGymGifsDB`, `RepDB/exercise-dataset`) through jsDelivr. Their licences were not verified; confirm them, or replace the media with assets you own, before enabling that on a store build.

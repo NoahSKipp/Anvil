@@ -73,6 +73,12 @@ export function PrivacyLegalCard() {
             Exercise data by <a className="text-ink underline" href="https://repdb.co" target="_blank" rel="nofollow noreferrer">RepDB (repdb.co)</a>:
             exercise illustrations used under the RepDB free-tier licence.
           </p>
+          <p className="mt-2">
+            Exercise drawings based on <a className="text-ink underline" href="https://github.com/bryllim/workout-guide" target="_blank" rel="noreferrer">Workout Guide</a> by{" "}
+            <a className="text-ink underline" href="https://bryllim.com" target="_blank" rel="noreferrer">Bryl Lim</a> and{" "}
+            <a className="text-ink underline" href="https://github.com/everkinetic/data" target="_blank" rel="noreferrer">Everkinetic</a>, redrawn and coloured by Anvil. Licence:{" "}
+            <a className="text-ink underline" href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA 4.0</a>.
+          </p>
         </div>
 
         <div className="flex flex-wrap gap-2">

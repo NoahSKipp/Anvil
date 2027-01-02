@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { ChevronDown, Trophy } from "lucide-react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { EQUIPMENT_LABELS, MUSCLE_GROUP_LABELS, formatWeight } from "@anvil/shared";
+import { trainedMuscles } from "../../lib/exercise-drawings";
 import { METRIC_LABEL, bests, metricsFor, sessionValue, type Best, type Metric, type StatSession } from "../../lib/exercise-stats";
 import { withPassed, type RepRecord } from "../../lib/rep-records";
 import type { Exercise } from "../../lib/types";
@@ -216,7 +217,8 @@ export function ExerciseSummary({
     return s && s.value > b.value + 0.01 ? { ...b, value: s.value, set: null, at: s.achieved_at } : b;
   });
   const recent = bests(sessions, metrics, Date.now() - 90 * DAY);
-  const secondary = ex.secondary_muscles.filter((m) => m !== ex.primary_muscle);
+  const { main, also } = trainedMuscles(ex);
+  const list = (ms: typeof main) => ms.map((m) => MUSCLE_GROUP_LABELS[m]).join(", ");
   const reps = withPassed(repRecords);
   const workSets = sessions.flatMap((s) => s.sets.filter((x) => x.is_completed && x.set_type !== "warmup"));
 
@@ -224,8 +226,8 @@ export function ExerciseSummary({
     <>
       <div>
         <h2 className="text-2xl font-bold leading-tight text-ink">{ex.name}</h2>
-        <p className="mt-2 text-sm text-ink-muted">Primary: {MUSCLE_GROUP_LABELS[ex.primary_muscle]}</p>
-        {secondary.length > 0 && <p className="mt-1 text-sm text-ink-muted">Secondary: {secondary.map((m) => MUSCLE_GROUP_LABELS[m]).join(", ")}</p>}
+        <p className="mt-2 text-sm text-ink-muted">Primary: {list(main)}</p>
+        {also.length > 0 && <p className="mt-1 text-sm text-ink-muted">Secondary: {list(also)}</p>}
         <p className="mt-1 text-sm text-ink-muted">
           Equipment: {EQUIPMENT_LABELS[ex.equipment]}
           {ex.is_custom ? " · Custom exercise" : ""}

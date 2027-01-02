@@ -682,7 +682,7 @@ function SortableActiveExercise({
           <NotebookPen className="w-4 h-4" />
           Note
         </button>
-        <ExerciseMuscles primaryMuscle={ex.primary_muscle} secondaryMuscles={ex.secondary_muscles ?? []} className="ml-auto h-10 items-center gap-0.5" />
+        <ExerciseMuscles slug={ex.exercise_slug} primaryMuscle={ex.primary_muscle} secondaryMuscles={ex.secondary_muscles ?? []} className="ml-auto h-10 items-center gap-0.5" />
       </div>
 
       <ProgressionChip ex={ex} exIndex={exIndex} unit={unit} load={load} show={showTargets} onOpenDetail={onOpenDetail} />

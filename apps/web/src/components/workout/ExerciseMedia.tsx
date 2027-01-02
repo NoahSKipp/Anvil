@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Dumbbell, Loader2, Pause, Play } from "lucide-react";
 import { type MuscleGroup } from "@anvil/shared";
-import { resolveExerciseMedia } from "../../lib/exercise-media";
+import { exerciseDrawing } from "../../lib/exercise-drawings";
+import { hasOwnMedia, resolveExerciseMedia } from "../../lib/exercise-media";
 import { cn } from "../ui/primitives";
 import { ExerciseMuscles, MuscleMap } from "./MuscleMap";
 import { ExerciseArt, ExerciseArtThumb, hasExerciseArt } from "./ExerciseArt";
@@ -17,6 +18,10 @@ export function getExerciseInitials(name: string): string {
   return (cleaned[0][0] + cleaned[1][0]).toUpperCase();
 }
 
+/** What to load for an exercise: nothing where we have a drawing and nobody added a picture of their own. */
+const mediaFor = (name: string, imageUrls?: string[], slug?: string) =>
+  exerciseDrawing({ slug, name }) && !hasOwnMedia(imageUrls) ? [] : resolveExerciseMedia(name, imageUrls, slug);
+
 export function ExerciseThumbnail({
   name,
   slug,
@@ -31,7 +36,7 @@ export function ExerciseThumbnail({
   className?: string;
 }) {
   const [failed, setFailed] = useState(false);
-  const resolved = resolveExerciseMedia(name, imageUrls, slug);
+  const resolved = mediaFor(name, imageUrls, slug);
   const src = resolved.length > 0 ? resolved[0] : null;
   const initials = getExerciseInitials(name);
 
@@ -96,7 +101,7 @@ export function ExerciseDemoPlayer({
   primaryMuscle: MuscleGroup;
   secondaryMuscles?: MuscleGroup[];
 }) {
-  const validCandidates = resolveExerciseMedia(name, imageUrls, slug);
+  const validCandidates = mediaFor(name, imageUrls, slug);
   const [failedUrls, setFailedUrls] = useState<Set<string>>(() => new Set());
   const [frame, setFrame] = useState(0);
   const [playing, setPlaying] = useState(true);
@@ -166,16 +171,18 @@ export function ExerciseDemoPlayer({
     setPlaying((p) => !p);
   };
 
+  const art = usable.length === 0 && hasExerciseArt({ slug, name });
   const muscles = (
     <ExerciseMuscles
-      onPaper
+      slug={slug}
+      ground={art && exerciseDrawing({ slug, name }) ? "drawing" : "paper"}
       primaryMuscle={primaryMuscle}
       secondaryMuscles={secondaryMuscles}
       className="absolute bottom-3 right-3 top-3 w-[22%] flex-col items-center justify-center gap-2 [&_svg]:!h-[calc(50%-4px)]"
     />
   );
 
-  if (usable.length === 0 && hasExerciseArt({ slug, name })) {
+  if (art) {
     return <ExerciseArt exercise={{ slug, name }} aside={muscles} />;
   }
 

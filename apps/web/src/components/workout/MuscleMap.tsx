@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEven
 import Body, { type ExtendedBodyPart, type Slug } from "react-muscle-highlighter";
 import { MUSCLE_GROUP_LABELS, type MuscleGroup } from "@anvil/shared";
 import { useAccentShades } from "../../lib/appearance";
+import { DRAWING_COLORS, trainedMuscles } from "../../lib/exercise-drawings";
 import { cn } from "../ui/primitives";
 
 interface MuscleMapProps {
@@ -83,12 +84,15 @@ const HIDDEN_PARTS: Slug[] = ["hair"];
 
 export function buildBodyData({
   primaryMuscle,
+  mainMuscles = primaryMuscle ? [primaryMuscle] : [],
   secondaryMuscles = [],
   activeMuscles,
   shades,
   neutral = "var(--color-raised-hover)",
 }: {
   primaryMuscle?: MuscleGroup;
+  /** Where several muscles do the main work, e.g. in a deadlift */
+  mainMuscles?: MuscleGroup[];
   secondaryMuscles?: MuscleGroup[];
   activeMuscles?: Partial<Record<MuscleGroup, number>>;
   shades: { accent: string; mid: string; dark: string; deep: string };
@@ -137,7 +141,7 @@ export function buildBodyData({
 
   // Secondary first so primary always wins on shared slugs (e.g. lats/upper_back)
   for (const sec of secondaryMuscles) {
-    if (sec === primaryMuscle) continue;
+    if (mainMuscles.includes(sec)) continue;
     for (const slug of MUSCLE_TO_SLUGS[sec] ?? []) {
       bySlug.set(slug, {
         slug,
@@ -147,8 +151,8 @@ export function buildBodyData({
     }
   }
 
-  if (primaryMuscle) {
-    for (const slug of MUSCLE_TO_SLUGS[primaryMuscle] ?? []) {
+  for (const main of mainMuscles) {
+    for (const slug of MUSCLE_TO_SLUGS[main] ?? []) {
       bySlug.set(slug, {
         slug,
         color: shades.accent,
@@ -202,35 +206,41 @@ export function MiniMuscleSilhouette({
 
 const PAPER = "#adbec8";
 
-/** Front and back with the muscles an exercise trains; the main one in full colour. */
+/** Front and back with the muscles an exercise trains; the main ones in full colour, as in our drawing of it. */
 export function ExerciseMuscles({
   primaryMuscle,
   secondaryMuscles = [],
-  onPaper = false,
+  slug,
+  ground = "app",
   className,
 }: {
   primaryMuscle: MuscleGroup;
   secondaryMuscles?: MuscleGroup[];
-  /** On the light ground of the exercise pictures */
-  onPaper?: boolean;
+  slug?: string | null;
+  /** What it stands on: the app, RepDB's light pictures or our own dark drawings */
+  ground?: "app" | "paper" | "drawing";
   className?: string;
 }) {
   const shades = useAccentShades();
+  const { main, also } = trainedMuscles({ slug, primary_muscle: primaryMuscle, secondary_muscles: secondaryMuscles });
   const data = useMemo(() => {
-    const neutral = onPaper ? PAPER : "color-mix(in srgb, var(--color-ink) 26%, var(--color-canvas))";
+    const neutral = ground === "drawing" ? DRAWING_COLORS.body : ground === "paper" ? PAPER : "color-mix(in srgb, var(--color-ink) 26%, var(--color-canvas))";
     return buildBodyData({
-      primaryMuscle,
-      secondaryMuscles,
-      shades: { ...shades, dark: `color-mix(in srgb, ${shades.accent} 45%, ${neutral})` },
+      mainMuscles: main,
+      secondaryMuscles: also,
+      shades:
+        ground === "drawing"
+          ? { ...shades, accent: DRAWING_COLORS.main, dark: DRAWING_COLORS.also }
+          : { ...shades, dark: `color-mix(in srgb, ${shades.accent} 45%, ${neutral})` },
       neutral,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [primaryMuscle, secondaryMuscles.join(), onPaper, shades.accent]);
-  const names = [primaryMuscle, ...secondaryMuscles.filter((m) => m !== primaryMuscle)].map((m) => MUSCLE_GROUP_LABELS[m]).join(", ");
+  }, [main.join(), also.join(), ground, shades.accent]);
+  const names = [...main, ...also].map((m) => MUSCLE_GROUP_LABELS[m]).join(", ");
   return (
     <div role="img" aria-label={`Trains ${names}`} title={names} className={cn("pointer-events-none flex select-none [&_svg]:h-full [&_svg]:w-auto", className)}>
       {(["front", "back"] as const).map((side) => (
-        <Body key={side} data={data} side={side} gender="male" scale={0.3} border="none" defaultFill={onPaper ? PAPER : "var(--color-raised)"} hiddenParts={HIDDEN_PARTS} />
+        <Body key={side} data={data} side={side} gender="male" scale={0.3} border="none" defaultFill={ground === "drawing" ? DRAWING_COLORS.body : ground === "paper" ? PAPER : "var(--color-raised)"} hiddenParts={HIDDEN_PARTS} />
       ))}
     </div>
   );

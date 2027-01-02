@@ -1,7 +1,8 @@
 # Exercise drawings
 
 Two frames (one for holds) for 150 of Anvil's own exercises, as SVG with a transparent background.
-Not used by the app yet. `index.json` lists the coloured muscles per exercise.
+The files are in `apps/web/public/exercise-drawings`; `apps/web/src/lib/exercise-drawings.json` lists the coloured
+muscles per exercise. They have to match the muscles in `apps/api/src/db/exercises-data.ts` (a test checks it).
 
 Colours: body `#3a4348`, line `#eef0ea`, main muscle `#ff6b3d`, also working `#9c5038`.
 
@@ -10,7 +11,7 @@ Workout Guide next to them (`source/workout-guide`): `bash final.sh`, then `pyth
 
 ## Licence and credit
 
-The drawings in `svg/` are licensed under
+The drawings are licensed under
 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). This does not cover the app's code.
 
 They are adapted from [Workout Guide](https://github.com/bryllim/workout-guide) by

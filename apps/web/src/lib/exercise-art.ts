@@ -9,7 +9,7 @@ import artMap from "./exercise-art-map.json";
 const SLUGS = artMap.slugs as Record<string, string>;
 const FRAMES = artMap.frames as Record<string, 1 | 2>;
 
-const slugify = (name: string) =>
+export const slugify = (name: string) =>
   name.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 /** RepDB exercise id for one of our exercises, from its slug or (for custom/imported ones) its name. */

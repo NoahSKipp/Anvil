@@ -12,6 +12,11 @@ function isThirdParty(url: string): boolean {
   }
 }
 
+/** Pictures people added to an exercise themselves; ours never replace those. */
+export function hasOwnMedia(imageUrls?: string[] | null): boolean {
+  return (imageUrls ?? []).some((u) => u && !isThirdParty(u));
+}
+
 /**
  * Resolve demo media for an exercise, honouring the build channel.
  * Media the user supplied themselves (custom exercises, own server uploads)
