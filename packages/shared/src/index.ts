@@ -7,3 +7,4 @@ export * from "./schemas/workout.js";
 export * from "./exercise-media.js";
 export * from "./strength-standards.js";
 export * from "./challenges.js";
+export * from "./nutrients.js";

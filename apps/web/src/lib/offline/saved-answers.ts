@@ -10,7 +10,7 @@ interface Saved {
 
 /** Only what tracking needs. Nothing about other people except the feed that was already on screen. */
 const KEPT =
-  /^\/api\/v1\/(auth\/me|nutrition\/(logs|goals)|metrics\/body|workouts(\/analytics\/.*)?|routines|routine-folders|exercises(\/.*)?|foods\/.*|recipes|health-connect\/summary|ranks|social\/feed)$/;
+  /^\/api\/v1\/(auth\/me|nutrition\/(logs|goals|usual)|meals|metrics\/body|workouts(\/analytics\/.*)?|routines|routine-folders|exercises(\/.*)?|foods\/.*|recipes|health-connect\/summary|ranks|social\/feed)$/;
 const MAX_ANSWERS = 250;
 
 const pathname = (path: string) => path.split("?")[0];
@@ -169,7 +169,8 @@ export function derive(path: string, saved: { path: string; at: number; body: un
     return { [field]: longest.slice(0, limit) };
   }
 
-  if (p === "/api/v1/routines") return at(p)[0];
+  // Another meal's usual foods are still better than none
+  if (p === "/api/v1/routines" || p === "/api/v1/nutrition/usual") return at(p)[0];
   return undefined;
 }
 

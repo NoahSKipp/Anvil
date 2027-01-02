@@ -30,6 +30,8 @@ import { workoutsRoutes } from "./routes/workouts.js";
 import { foodsRoutes } from "./routes/foods.js";
 import { recipesRoutes } from "./routes/recipes.js";
 import { nutritionRoutes } from "./routes/nutrition.js";
+import { mealsRoutes } from "./routes/meals.js";
+import { fastingRoutes } from "./routes/fasting.js";
 import { metricsRoutes } from "./routes/metrics.js";
 import { analyticsRoutes } from "./routes/analytics.js";
 import { healthConnectRoutes } from "./routes/health-connect.js";
@@ -172,6 +174,8 @@ export async function buildApp(options?: { logger?: boolean }): Promise<FastifyI
   await app.register(foodsRoutes, { prefix: "/api/v1/foods" });
   await app.register(recipesRoutes, { prefix: "/api/v1/recipes" });
   await app.register(nutritionRoutes, { prefix: "/api/v1/nutrition" });
+  await app.register(mealsRoutes, { prefix: "/api/v1/meals" });
+  await app.register(fastingRoutes, { prefix: "/api/v1/fasting" });
   await app.register(metricsRoutes, { prefix: "/api/v1/metrics" });
   await app.register(analyticsRoutes, { prefix: "/api/v1/analytics" });
   await app.register(healthConnectRoutes, { prefix: "/api/v1/health-connect" });

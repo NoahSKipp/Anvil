@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, ScanBarcode, Search, Trash2, Utensils } from "lucide-react";
-import { apiGet, apiPost } from "../../lib/api";
-import type { FoodItem } from "../../lib/types";
+import { apiGet, apiPost, apiPut } from "../../lib/api";
+import { isMeasured } from "../../lib/portion";
+import type { FoodItem, Recipe } from "../../lib/types";
 import { Button, Input, Label, Modal, Textarea, useToast } from "../ui/primitives";
 import { BarcodeScannerModal } from "./BarcodeScannerModal";
 import { FoodDetailModal } from "./FoodDetailModal";
@@ -10,14 +11,47 @@ import { FoodDetailModal } from "./FoodDetailModal";
 interface IngredientRow {
   food: FoodItem;
   servings_count: number;
+  /** What is in the field: grams or millilitres when the food is measured that way, else servings */
+  amount: string;
+}
+
+const show = (n: number) => String(Math.round(n * 100) / 100);
+const perAmount = (food: FoodItem) => (isMeasured(food.serving_unit) && food.serving_size > 0 ? food.serving_size : 1);
+const row = (food: FoodItem, servings: number): IngredientRow => ({ food, servings_count: servings, amount: show(servings * perAmount(food)) });
+
+/** The food behind an ingredient, as far as the recipe knows it. */
+function ingredientFood(i: Recipe["ingredients"][number]): FoodItem {
+  const one = (n: number) => n / (i.servings_count || 1);
+  return {
+    id: i.food_id,
+    user_id: null,
+    source: "custom",
+    external_id: null,
+    barcode: null,
+    name: i.food_name,
+    brand: i.brand,
+    serving_size: i.serving_size,
+    serving_unit: i.serving_unit,
+    calories_kcal: one(i.calories_kcal),
+    protein_g: one(i.protein_g),
+    carbs_g: one(i.carbs_g),
+    fat_g: one(i.fat_g),
+    fiber_g: 0,
+    sugar_g: 0,
+    sodium_mg: 0,
+    is_favorite: false,
+  };
 }
 
 export function RecipeBuilderModal({
   open,
   onOpenChange,
+  recipe = null,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Changes this one instead of making a new one */
+  recipe?: Recipe | null;
 }) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -25,6 +59,7 @@ export function RecipeBuilderModal({
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [servings, setServings] = useState("2");
+  const [weight, setWeight] = useState("");
   const [ingredients, setIngredients] = useState<IngredientRow[]>([]);
   const [search, setSearch] = useState("");
   const [saving, setSaving] = useState(false);
@@ -32,8 +67,28 @@ export function RecipeBuilderModal({
   const [detailFood, setDetailFood] = useState<FoodItem | null>(null);
 
   useEffect(() => {
-    if (open) setSearch("");
-  }, [open]);
+    if (!open) return;
+    setSearch("");
+    if (!recipe) return;
+    setName(recipe.name);
+    setDescription(recipe.description ?? "");
+    setServings(String(recipe.servings));
+    setWeight(recipe.cooked_weight_g ? String(recipe.cooked_weight_g) : "");
+    setIngredients(recipe.ingredients.map((i) => row(ingredientFood(i), i.servings_count)));
+  }, [open, recipe]);
+
+  const clear = () => {
+    setName("");
+    setDescription("");
+    setServings("2");
+    setWeight("");
+    setIngredients([]);
+  };
+  // A new recipe that was started stays until it is saved; changes to an old one don't
+  const close = () => {
+    if (recipe) clear();
+    onOpenChange(false);
+  };
 
   const { data: foodsData } = useQuery({
     queryKey: ["foods-recipe-search", search],
@@ -60,13 +115,11 @@ export function RecipeBuilderModal({
   const addIngredient = (food: FoodItem, servingsCount = 1) => {
     setSearch("");
     setIngredients((prev) => {
-      const idx = prev.findIndex((row) => row.food.id === food.id);
+      const idx = prev.findIndex((r) => r.food.id === food.id);
       if (idx >= 0) {
-        return prev.map((row, i) =>
-          i === idx ? { ...row, servings_count: Math.round((row.servings_count + servingsCount) * 100) / 100 } : row
-        );
+        return prev.map((r, i) => (i === idx ? row(r.food, r.servings_count + servingsCount) : r));
       }
-      return [...prev, { food, servings_count: servingsCount }];
+      return [...prev, row(food, servingsCount)];
     });
   };
 
@@ -77,22 +130,21 @@ export function RecipeBuilderModal({
     }
     setSaving(true);
     try {
-      await apiPost("/api/v1/recipes", {
+      const body = {
         name: name.trim(),
         description: description.trim() || null,
         servings: div,
+        cooked_weight_g: parseFloat(weight) > 0 ? parseFloat(weight) : null,
         ingredients: ingredients.map((i, idx) => ({
           food_id: i.food.id,
           servings_count: i.servings_count,
           sort_order: idx,
         })),
-      });
+      };
+      await (recipe ? apiPut(`/api/v1/recipes/${recipe.id}`, body) : apiPost("/api/v1/recipes", body));
       queryClient.invalidateQueries({ queryKey: ["recipes"] });
       toast(`Saved recipe "${name.trim()}"`, "success");
-      setName("");
-      setDescription("");
-      setServings("2");
-      setIngredients([]);
+      clear();
       onOpenChange(false);
     } catch (err) {
       toast(err instanceof Error ? err.message : "Failed to save recipe", "error");
@@ -105,15 +157,14 @@ export function RecipeBuilderModal({
     <>
       <Modal
         open={open}
-        onOpenChange={onOpenChange}
-        title="Create Custom Recipe"
-        description="Search or barcode-scan ingredients to auto-calculate exact per-serving macros."
+        onOpenChange={(o) => !o && close()}
+        title={recipe ? "Edit recipe" : "New recipe"}
         maxWidth="max-w-xl"
         fullScreenMobile
       >
         <div className="space-y-4 font-nutrition">
-          <div className="grid grid-cols-1 sm:grid-cols-[1fr_110px] gap-3">
-            <div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="col-span-2">
               <Label>Recipe Name</Label>
               <Input
                 value={name}
@@ -132,6 +183,25 @@ export function RecipeBuilderModal({
                 className="font-mono tabular-nums"
               />
             </div>
+            <div>
+              <Label htmlFor="cooked-weight">Cooked weight (g)</Label>
+              <Input
+                id="cooked-weight"
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="any"
+                value={weight}
+                onChange={(e) => setWeight(e.target.value)}
+                placeholder="Optional"
+                className="font-mono tabular-nums"
+              />
+            </div>
+            {parseFloat(weight) > 0 && (
+              <p className="col-span-2 -mt-1 text-xs text-ink-muted">
+                One serving weighs {Math.round(parseFloat(weight) / div)} g. You can log any weight of it.
+              </p>
+            )}
           </div>
 
           <div>
@@ -201,24 +271,29 @@ export function RecipeBuilderModal({
                       {item.food.name}
                     </div>
                     <div className="text-xs text-ink-faint">
-                      {item.food.serving_size}
-                      {item.food.serving_unit} / serving
+                      {Math.round(item.food.calories_kcal * item.servings_count)} kcal
                     </div>
                   </div>
                 </button>
                 <Input
                   type="number"
                   step="any"
-                  min="0.1"
-                  value={item.servings_count}
+                  min="0"
+                  inputMode="decimal"
+                  aria-label={`Amount of ${item.food.name}`}
+                  value={item.amount}
                   onChange={(e) => {
-                    const val = Math.max(0.1, parseFloat(e.target.value) || 0.1);
+                    const amount = e.target.value;
+                    const n = parseFloat(amount);
                     setIngredients((prev) =>
-                      prev.map((row, i) => (i === idx ? { ...row, servings_count: val } : row))
+                      prev.map((r, i) =>
+                        i === idx ? { ...r, amount, servings_count: n > 0 ? n / perAmount(r.food) : r.servings_count } : r
+                      )
                     );
                   }}
-                  className="w-18 h-8 text-center font-mono text-xs"
+                  className="w-20 h-10 px-2 text-right font-mono text-sm"
                 />
+                <span className="w-6 text-xs text-ink-muted">{isMeasured(item.food.serving_unit) ? item.food.serving_unit : "×"}</span>
                 <button
                   type="button"
                   onClick={() => setIngredients((prev) => prev.filter((_, i) => i !== idx))}
@@ -289,7 +364,7 @@ export function RecipeBuilderModal({
           </div>
 
           <div className="flex justify-end gap-2 pt-2 border-t border-ink/[0.08]">
-            <Button variant="secondary" onClick={() => onOpenChange(false)}>
+            <Button variant="secondary" onClick={close}>
               Cancel
             </Button>
             <Button onClick={handleSave} disabled={saving}>

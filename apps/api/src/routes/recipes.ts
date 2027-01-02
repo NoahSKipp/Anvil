@@ -2,7 +2,7 @@ import type { FastifyPluginAsync } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { and, asc, desc, eq, inArray, isNull, or } from "drizzle-orm";
 import { z } from "zod";
-import { CreateRecipeSchema, UpdateRecipeSchema, round2 } from "@anvil/shared";
+import { CreateRecipeSchema, UpdateRecipeSchema, round2, scaleNutrients, sumNutrients } from "@anvil/shared";
 import { getDb, type Database } from "../db/client.js";
 import { foods, recipeIngredients, recipes } from "../db/schema.js";
 
@@ -28,6 +28,8 @@ async function hydrateRecipes(db: Database, rows: (typeof recipes.$inferSelect)[
     fiber_per_serving: r.fiberPerServing,
     sugar_per_serving: r.sugarPerServing,
     sodium_per_serving: r.sodiumPerServing,
+    nutrients_per_serving: r.nutrientsPerServing,
+    cooked_weight_g: r.cookedWeightG,
     created_at: r.createdAt.toISOString(),
     updated_at: r.updatedAt.toISOString(),
     ingredients: ingRows
@@ -88,6 +90,7 @@ async function computeMacrosForIngredients(
     fiberPerServing: round2(fiber / div),
     sugarPerServing: round2(sugar / div),
     sodiumPerServing: round2(sodium / div),
+    nutrientsPerServing: sumNutrients(ingredients.map((i) => scaleNutrients(map.get(i.food_id)?.nutrients, i.servings_count / div))),
   };
 }
 
@@ -139,6 +142,7 @@ export const recipesRoutes: FastifyPluginAsync = async (fastify) => {
             name: b.name.trim(),
             description: b.description ?? null,
             servings: b.servings,
+            cookedWeightG: b.cooked_weight_g ?? null,
             ...macros,
           })
           .returning();
@@ -210,6 +214,7 @@ export const recipesRoutes: FastifyPluginAsync = async (fastify) => {
             name: b.name?.trim() ?? existing.name,
             description: b.description !== undefined ? b.description : existing.description,
             servings: newServings,
+            cookedWeightG: b.cooked_weight_g !== undefined ? b.cooked_weight_g : existing.cookedWeightG,
             ...macros,
             updatedAt: new Date(),
           })

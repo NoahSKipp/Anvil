@@ -1,4 +1,5 @@
 import { Flame } from "lucide-react";
+import { saltG } from "@anvil/shared";
 import { useAppearance } from "../../lib/appearance";
 import type { BurnedLine } from "../../lib/burned";
 import { cn } from "../ui/primitives";
@@ -13,6 +14,7 @@ function ProgressBar({
   unit = "g",
   color,
   compact = false,
+  digits = 0,
 }: {
   label: string;
   value: number;
@@ -20,7 +22,9 @@ function ProgressBar({
   unit?: string;
   color: string;
   compact?: boolean;
+  digits?: number;
 }) {
+  const show = (n: number) => n.toFixed(digits).replace(/\.0+$/, "");
   const pct = target > 0 ? Math.min(100, (value / target) * 100) : 0;
   const delta = Math.round(target - value);
   const over = target > 0 && value > target;
@@ -39,10 +43,10 @@ function ProgressBar({
         </div>
         <span className="font-mono tabular-nums text-xs whitespace-nowrap shrink-0">
           <span className={over ? "text-danger font-semibold" : "text-ink font-semibold"}>
-            {Math.round(value)}
+            {show(value)}
           </span>
           <span className="text-ink-faint">
-            /{Math.round(target)}
+            /{show(target)}
             {unit}
           </span>
         </span>
@@ -183,10 +187,10 @@ export function MacroRings({
         <ProgressBar label="Fiber" value={totals.fiber_g} target={target.fiber_g} color="var(--color-ink-muted)" compact />
         <ProgressBar label="Sugar" value={totals.sugar_g} target={target.sugar_g} color="var(--color-ink-muted)" compact />
         <ProgressBar
-          label="Sodium"
-          value={totals.sodium_mg}
-          target={target.sodium_mg}
-          unit="mg"
+          label="Salt"
+          value={saltG(totals.sodium_mg)}
+          target={saltG(target.sodium_mg)}
+          digits={1}
           color="var(--color-ink-muted)"
           compact
         />

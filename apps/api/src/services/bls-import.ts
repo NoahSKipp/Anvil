@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import AdmZip from "adm-zip";
 import ExcelJS from "exceljs";
+import { scaleNutrients, type NutrientKey, type Nutrients } from "@anvil/shared";
 import { eq, sql } from "drizzle-orm";
 import { getDb } from "../db/client.js";
 import { foods, serverSettings } from "../db/schema.js";
@@ -98,6 +99,21 @@ const CODES = {
   sodium: ["NA"],
 } as const;
 
+const NUTRIENT_CODES: Record<NutrientKey, string> = {
+  saturated_fat_g: "FASAT",
+  potassium_mg: "K",
+  calcium_mg: "CA",
+  magnesium_mg: "MG",
+  iron_mg: "FE",
+  zinc_mg: "ZN",
+  vitamin_a_ug: "VITA",
+  vitamin_c_mg: "VITC",
+  vitamin_d_ug: "VITD",
+  vitamin_b12_ug: "VITB12",
+  folate_ug: "FOL",
+};
+const MICROGRAMS: Record<string, number> = { g: 1e6, mg: 1e3, "µg": 1, "μg": 1, ug: 1 };
+
 const VALUE_HEADER = /^(\S+)\s+(.+?)\s*\[([^\]]+?)\s*\/\s*100\s*g\]$/i;
 
 export interface ParsedBlsFood {
@@ -111,6 +127,7 @@ export interface ParsedBlsFood {
   fiberG: number;
   sugarG: number;
   sodiumMg: number;
+  nutrients: Nutrients | null;
 }
 
 function roundTo(n: number, d = 2): number {
@@ -172,6 +189,13 @@ export async function parseBlsWorkbook(
         }
         return null;
       };
+      const nutrients: Nutrients = {};
+      for (const [key, code] of Object.entries(NUTRIENT_CODES) as [NutrientKey, string][]) {
+        const def = valueCols.get(code);
+        const n = def ? cellNumber(values[def.col]) : null;
+        const from = MICROGRAMS[def?.unit ?? ""];
+        if (n !== null && n >= 0 && from) nutrients[key] = (n * from) / MICROGRAMS[key.slice(key.lastIndexOf("_") + 1)];
+      }
       const kcal = pick(CODES.kcal);
       const protein = pick(CODES.protein);
       const carbs = pick(CODES.carbs);
@@ -192,6 +216,7 @@ export async function parseBlsWorkbook(
         fiberG: roundTo(pick(CODES.fiber) ?? 0),
         sugarG: roundTo(pick(CODES.sugar) ?? 0),
         sodiumMg: roundTo(pick(CODES.sodium) ?? 0),
+        nutrients: scaleNutrients(nutrients, 1),
       });
     }
   }
@@ -232,6 +257,7 @@ async function saveBatch(batch: ParsedBlsFood[], counters: { imported: number; u
         fiberG: f.fiberG,
         sugarG: f.sugarG,
         sodiumMg: f.sodiumMg,
+        nutrients: f.nutrients,
         category: "BLS",
         cachedAt: new Date(),
       }))
@@ -248,6 +274,7 @@ async function saveBatch(batch: ParsedBlsFood[], counters: { imported: number; u
         fiberG: sql`excluded.fiber_g`,
         sugarG: sql`excluded.sugar_g`,
         sodiumMg: sql`excluded.sodium_mg`,
+        nutrients: sql`excluded.nutrients`,
         cachedAt: new Date(),
         updatedAt: new Date(),
       },

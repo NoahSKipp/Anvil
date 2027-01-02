@@ -2,7 +2,7 @@ import type { FastifyPluginAsync } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
-import { CreateFoodSchema, UpdateFoodSchema } from "@anvil/shared";
+import { CreateFoodSchema, UpdateFoodSchema, scaleNutrients } from "@anvil/shared";
 import { getDb } from "../db/client.js";
 import { foods, nutritionLogs, recipeIngredients, users } from "../db/schema.js";
 import {
@@ -18,7 +18,7 @@ import { setSharedFavorite, withFavorites } from "../services/food-favorites.js"
 import { limit } from "../services/rate-limit.js";
 import { getFoodProviderConfig } from "../services/food-provider-config.js";
 
-function serializeFood(f: typeof foods.$inferSelect) {
+export function serializeFood(f: typeof foods.$inferSelect) {
   return {
     id: f.id,
     user_id: f.userId,
@@ -41,6 +41,7 @@ function serializeFood(f: typeof foods.$inferSelect) {
     nutriscore_grade: f.nutriscoreGrade,
     ingredients_text: f.ingredientsText,
     serving_label: f.servingLabel,
+    nutrients: f.nutrients,
     category: f.category,
     is_favorite: f.isFavorite,
     created_at: f.createdAt.toISOString(),
@@ -290,6 +291,7 @@ export const foodsRoutes: FastifyPluginAsync = async (fastify) => {
           nutriscoreGrade: b.nutriscore_grade?.trim().toLowerCase() || null,
           ingredientsText: b.ingredients_text?.trim() || null,
           servingLabel: b.serving_label?.trim() || null,
+          nutrients: scaleNutrients(b.nutrients, 1),
           category: b.category?.trim() || null,
           isFavorite: b.is_favorite ?? false,
         })
@@ -353,6 +355,7 @@ export const foodsRoutes: FastifyPluginAsync = async (fastify) => {
           imageUrl: b.image_url ?? null,
           ingredientsText: b.ingredients_text?.trim() || null,
           servingLabel: b.serving_label?.trim() || null,
+          nutrients: scaleNutrients(b.nutrients, 1),
           category: b.category?.trim() || null,
         })
         .returning();
@@ -424,6 +427,7 @@ export const foodsRoutes: FastifyPluginAsync = async (fastify) => {
       if (b.nutriscore_grade !== undefined) updates.nutriscoreGrade = b.nutriscore_grade?.toLowerCase() ?? null;
       if (b.ingredients_text !== undefined) updates.ingredientsText = b.ingredients_text;
       if (b.serving_label !== undefined) updates.servingLabel = b.serving_label;
+      if (b.nutrients !== undefined) updates.nutrients = scaleNutrients(b.nutrients, 1);
       if (b.category !== undefined) updates.category = b.category;
       if (b.is_favorite !== undefined && existing.userId !== null) updates.isFavorite = b.is_favorite;
 
@@ -487,6 +491,7 @@ export const foodsRoutes: FastifyPluginAsync = async (fastify) => {
         fiberG: f.fiberG * growth(f),
         sugarG: f.sugarG * growth(f),
         sodiumMg: f.sodiumMg * growth(f),
+        nutrients: scaleNutrients(f.nutrients, growth(f)),
       });
       const change = (f: typeof foods.$inferSelect) =>
         db.transaction(async (tx) => {

@@ -85,6 +85,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(WidgetsPlugin.class);
         registerPlugin(ImageSharePlugin.class);
         registerPlugin(SystemBarsPlugin.class);
+        registerPlugin(DictationPlugin.class);
         super.onCreate(savedInstanceState);
 
         configureEdgeToEdgeInsets();

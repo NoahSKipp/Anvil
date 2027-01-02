@@ -17,6 +17,7 @@ import {
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
+import type { MealItem, Nutrients } from "@anvil/shared";
 
 // PostgreSQL Enums
 export const weightUnitEnum = pgEnum("weight_unit", ["kg", "lb"]);
@@ -275,6 +276,8 @@ export const foods = pgTable(
     ingredientsText: text("ingredients_text"),
     servingLabel: text("serving_label"),
     category: text("category"),
+    /** Only what is known. See NUTRIENTS in the shared package. */
+    nutrients: jsonb("nutrients").$type<Nutrients | null>(),
     isFavorite: boolean("is_favorite").notNull().default(false),
     cachedAt: timestamp("cached_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
@@ -321,6 +324,8 @@ export const recipes = pgTable(
     fiberPerServing: doublePrecision("fiber_per_serving").notNull().default(0),
     sugarPerServing: doublePrecision("sugar_per_serving").notNull().default(0),
     sodiumPerServing: doublePrecision("sodium_per_serving").notNull().default(0),
+    nutrientsPerServing: jsonb("nutrients_per_serving").$type<Nutrients | null>(),
+    cookedWeightG: doublePrecision("cooked_weight_g"),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
@@ -343,6 +348,39 @@ export const recipeIngredients = pgTable(
     sortOrder: integer("sort_order").notNull().default(0),
   },
   (table) => [index("recipe_ingredients_recipe_idx").on(table.recipeId)]
+);
+
+export const savedMeals = pgTable(
+  "saved_meals",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    items: jsonb("items").$type<MealItem[]>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("saved_meals_user_idx").on(table.userId)]
+);
+
+/** At most one per person is running, that is without an end. */
+export const fasts = pgTable(
+  "fasts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+    goalHours: integer("goal_hours").notNull(),
+  },
+  (table) => [
+    index("fasts_user_idx").on(table.userId, table.startedAt),
+    uniqueIndex("fasts_one_running_uq").on(table.userId).where(sql`${table.endedAt} IS NULL`),
+  ]
 );
 
 export const nutritionLogs = pgTable(
@@ -370,6 +408,7 @@ export const nutritionLogs = pgTable(
     fiberG: doublePrecision("fiber_g").notNull().default(0),
     sugarG: doublePrecision("sugar_g").notNull().default(0),
     sodiumMg: doublePrecision("sodium_mg").notNull().default(0),
+    nutrients: jsonb("nutrients").$type<Nutrients | null>(),
     notes: text("notes"),
     aiMetadata: jsonb("ai_metadata").$type<Record<string, unknown> | null>(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),

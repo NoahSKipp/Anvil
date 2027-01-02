@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { NutrientsSchema } from "../nutrients.js";
 import { changesOf } from "./changes.js";
 import {
   ActiveDayTypeSchema,
@@ -84,6 +85,7 @@ export const CreateFoodSchema = z.object({
   ingredients_text: z.string().max(2000).nullable().optional(),
   serving_label: z.string().max(120).nullable().optional(),
   category: z.string().max(120).nullable().optional(),
+  nutrients: NutrientsSchema.nullable().optional(),
   is_favorite: z.boolean().optional(),
 });
 
@@ -101,6 +103,8 @@ export const CreateRecipeSchema = z.object({
   name: z.string().min(1).max(255),
   description: z.string().max(1000).nullable().optional(),
   servings: z.number().positive().default(1),
+  /** What the finished dish weighs. With it a portion can be logged in grams. */
+  cooked_weight_g: z.number().positive().max(1_000_000).nullable().optional(),
   ingredients: z.array(RecipeIngredientInputSchema).min(1).max(200),
 });
 
@@ -129,6 +133,33 @@ export const NutritionLogEntryInputSchema = z.object({
   notes: z.string().max(500).nullable().optional(),
   ai_metadata: z.record(z.string(), z.unknown()).nullable().optional(),
 });
+
+/** A food, recipe or own entry with its amount, but without a day: part of a saved meal. */
+export const MealItemSchema = NutritionLogEntryInputSchema.pick({
+  entry_type: true,
+  food_id: true,
+  recipe_id: true,
+  name: true,
+  brand: true,
+  quantity: true,
+  serving_size: true,
+  serving_unit: true,
+  calories_kcal: true,
+  protein_g: true,
+  carbs_g: true,
+  fat_g: true,
+  fiber_g: true,
+  sugar_g: true,
+  sodium_mg: true,
+});
+export type MealItem = z.infer<typeof MealItemSchema>;
+
+export const SavedMealSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  items: z.array(MealItemSchema).min(1).max(50),
+});
+
+export const MAX_FAST_HOURS = 24;
 
 export const CreateNutritionLogsSchema = z.union([
   NutritionLogEntryInputSchema,

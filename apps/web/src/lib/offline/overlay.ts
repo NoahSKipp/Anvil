@@ -1,4 +1,5 @@
 import type { DayNutrition, NutritionGoal, NutritionLogEntry, Workout } from "../types";
+import { scaleNutrients } from "@anvil/shared";
 import { workoutStartDay } from "../local-day";
 import { bodyEntry, foodEntries, waterEntry, type WaitingItem } from "./waiting";
 
@@ -13,6 +14,7 @@ export function editEntry(entry: NutritionLogEntry, change: Record<string, unkno
   if (typeof change.quantity === "number" && change.calories_kcal === undefined && entry.quantity > 0) {
     const ratio = change.quantity / entry.quantity;
     for (const n of NUTRIENTS) next[n] = Math.round(entry[n] * ratio * 100) / 100;
+    next.nutrients = scaleNutrients(entry.nutrients, ratio);
   }
   return next;
 }

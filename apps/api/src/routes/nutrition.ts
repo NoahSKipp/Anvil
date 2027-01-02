@@ -15,6 +15,8 @@ import {
   addDaysIsoDate,
   round1,
   round2,
+  scaleNutrients,
+  sumNutrients,
   type ActiveDayType,
   type MealSlot,
 } from "@anvil/shared";
@@ -33,6 +35,10 @@ import { getConfig } from "../config.js";
 import { hit, limit } from "../services/rate-limit.js";
 import { daySpan, userToday, workoutDay } from "../services/local-day.js";
 import { activeCalories, goalChange } from "../services/burned.js";
+import { logSources } from "../services/log-nutrients.js";
+import { usualFoods } from "../services/usual-foods.js";
+import { withFavorites } from "../services/food-favorites.js";
+import { serializeFood } from "./foods.js";
 import { getBlockedPeerIds } from "../services/moderation.js";
 import { languageName, parseMealWithAi, resolveUserAiConfig } from "../services/ai-meal-parser.js";
 
@@ -71,6 +77,7 @@ function serializeLog(l: typeof nutritionLogs.$inferSelect) {
     fiber_g: l.fiberG,
     sugar_g: l.sugarG,
     sodium_mg: l.sodiumMg,
+    nutrients: l.nutrients,
     notes: l.notes,
     ai_metadata: l.aiMetadata,
     created_at: l.createdAt.toISOString(),
@@ -569,19 +576,19 @@ export const nutritionRoutes: FastifyPluginAsync = async (fastify) => {
     async (request, reply) => {
       const db = getDb();
       const items = "entries" in request.body ? request.body.entries : [request.body];
+      const sources = await logSources(db, request.auth.userId, items);
 
       const inserted = await db
         .insert(nutritionLogs)
         .values(
-          items.map((item) => ({
+          items.map((item, i) => ({
             id: item.id,
             userId: request.auth.userId,
             loggedDate: item.logged_date,
             loggedAt: item.logged_at ? new Date(item.logged_at) : new Date(),
             mealSlot: item.meal_slot,
             entryType: item.entry_type,
-            foodId: item.food_id ?? null,
-            recipeId: item.recipe_id ?? null,
+            ...sources[i],
             name: item.name.trim(),
             brand: item.brand ?? null,
             quantity: item.quantity,
@@ -663,6 +670,7 @@ export const nutritionRoutes: FastifyPluginAsync = async (fastify) => {
         updates.fiberG = round2(existing.fiberG * ratio);
         updates.sugarG = round2(existing.sugarG * ratio);
         updates.sodiumMg = round2(existing.sodiumMg * ratio);
+        updates.nutrients = scaleNutrients(existing.nutrients, ratio);
       } else {
         if (b.quantity !== undefined) updates.quantity = b.quantity;
         if (b.calories_kcal !== undefined) updates.caloriesKcal = b.calories_kcal;
@@ -704,6 +712,31 @@ export const nutritionRoutes: FastifyPluginAsync = async (fastify) => {
         return reply.code(404).send({ error: "not_found", message: "Log entry not found." });
       }
       return reply.send({ ok: true, id: deleted.id });
+    }
+  );
+
+  app.get(
+    "/usual",
+    {
+      preHandler: [app.authenticate(["nutrition:read"])],
+      schema: {
+        tags: ["Nutrition"],
+        summary: "What you often have at a meal, with your usual amount",
+        security: [{ bearerAuth: [] }],
+        querystring: z.object({ slot: MealSlotSchema }),
+      },
+    },
+    async (request) => {
+      const db = getDb();
+      const userId = request.auth.userId;
+      const usual = await usualFoods(db, userId, request.query.slot, await userToday(userId));
+      const known = await withFavorites(userId, usual.flatMap((u) => u.food ?? []));
+      return {
+        items: usual.map((u) => {
+          const food = known.find((f) => f.id === u.food?.id);
+          return { ...u, food: food ? serializeFood(food) : null };
+        }),
+      };
     }
   );
 
@@ -749,17 +782,6 @@ export const nutritionRoutes: FastifyPluginAsync = async (fastify) => {
           )
         );
 
-      const goalRows = await db
-        .select()
-        .from(nutritionGoals)
-        .where(eq(nutritionGoals.userId, request.auth.userId));
-      const defaultGoal = goalRows.find((g) => g.dayType === "default") ?? {
-        caloriesKcal: 2200,
-        proteinG: 165,
-        carbsG: 220,
-        fatG: 73,
-      };
-
       const dailyTotalsMap = new Map<
         string,
         { cal: number; pro: number; carb: number; fat: number; fiber: number; sugar: number; sodium: number; water: number }
@@ -795,33 +817,33 @@ export const nutritionRoutes: FastifyPluginAsync = async (fastify) => {
         dailyTotalsMap.set(w.loggedDate, cur);
       }
 
-      const loggedDaysCount = Array.from(dailyTotalsMap.values()).filter((d) => d.cal > 0).length;
-      const denom = Math.max(1, loggedDaysCount);
+      const eaten = [...dailyTotalsMap].filter(([, d]) => d.cal > 0);
+      const loggedDaysCount = eaten.length;
+      // Today is not over yet, so it says nothing about a usual day, unless there is nothing else
+      const past = eaten.filter(([date]) => date !== endDate);
+      const whole = past.length ? past : eaten;
+      const mean = (of: (d: (typeof whole)[number][1]) => number) =>
+        round1(whole.reduce((sum, [, d]) => sum + of(d), 0) / Math.max(1, whole.length));
+      const drunk = [...dailyTotalsMap].filter(([date, d]) => d.water > 0 && (date !== endDate || past.length === 0));
 
-      const sumAll = Array.from(dailyTotalsMap.values()).reduce(
-        (acc, d) => ({
-          cal: acc.cal + d.cal,
-          pro: acc.pro + d.pro,
-          carb: acc.carb + d.carb,
-          fat: acc.fat + d.fat,
-          fiber: acc.fiber + d.fiber,
-          sugar: acc.sugar + d.sugar,
-          sodium: acc.sodium + d.sodium,
-          water: acc.water + d.water,
-        }),
-        { cal: 0, pro: 0, carb: 0, fat: 0, fiber: 0, sugar: 0, sodium: 0, water: 0 }
-      );
-
-      const daysWithinCalorieTarget = Array.from(dailyTotalsMap.values()).filter(
-        (d) => d.cal > 0 && Math.abs(d.cal - defaultGoal.caloriesKcal) <= defaultGoal.caloriesKcal * 0.1
-      ).length;
-      const daysHitProtein = Array.from(dailyTotalsMap.values()).filter(
-        (d) => d.cal > 0 && d.pro >= defaultGoal.proteinG * 0.9
-      ).length;
+      // Training days, rest days and burned calories each have their own goal
+      const targets = new Map<string, Awaited<ReturnType<typeof resolveGoalForDate>>["target"]>();
+      for (let i = 0; i < eaten.length; i += 8) {
+        await Promise.all(
+          eaten.slice(i, i + 8).map(async ([date]) => targets.set(date, (await resolveGoalForDate(db, request.auth.userId, date)).target))
+        );
+      }
+      const share = (hit: (d: (typeof whole)[number][1], t: { calories_kcal: number; protein_g: number }) => boolean) =>
+        whole.length ? Math.round((whole.filter(([date, d]) => hit(d, targets.get(date)!)).length / whole.length) * 100) : 0;
 
       const totalSlotCal = Math.max(
         1,
         slotCalories.breakfast + slotCalories.lunch + slotCalories.dinner + slotCalories.snacks
+      );
+      const wholeDays = new Set(whole.map(([date]) => date));
+      const nutrients = scaleNutrients(
+        sumNutrients(logRows.filter((l) => wholeDays.has(l.loggedDate)).map((l) => l.nutrients)),
+        1 / Math.max(1, whole.length)
       );
 
       const trend = [];
@@ -835,6 +857,7 @@ export const nutritionRoutes: FastifyPluginAsync = async (fastify) => {
           carbs_g: round1(d?.carb ?? 0),
           fat_g: round1(d?.fat ?? 0),
           water_ml: d?.water ?? 0,
+          target_kcal: targets.get(date)?.calories_kcal ?? null,
         });
       }
 
@@ -844,20 +867,19 @@ export const nutritionRoutes: FastifyPluginAsync = async (fastify) => {
         end_date: endDate,
         logged_days: loggedDaysCount,
         averages: {
-          calories_kcal: round1(sumAll.cal / denom),
-          protein_g: round1(sumAll.pro / denom),
-          carbs_g: round1(sumAll.carb / denom),
-          fat_g: round1(sumAll.fat / denom),
-          fiber_g: round1(sumAll.fiber / denom),
-          sugar_g: round1(sumAll.sugar / denom),
-          sodium_mg: round1(sumAll.sodium / denom),
-          water_ml: Math.round(sumAll.water / Math.max(1, dailyTotalsMap.size)),
+          calories_kcal: mean((d) => d.cal),
+          protein_g: mean((d) => d.pro),
+          carbs_g: mean((d) => d.carb),
+          fat_g: mean((d) => d.fat),
+          fiber_g: mean((d) => d.fiber),
+          sugar_g: mean((d) => d.sugar),
+          sodium_mg: mean((d) => d.sodium),
+          water_ml: Math.round(drunk.reduce((sum, [, d]) => sum + d.water, 0) / Math.max(1, drunk.length)),
+          nutrients,
         },
         adherence: {
-          calorie_target_pct:
-            loggedDaysCount > 0 ? Math.round((daysWithinCalorieTarget / loggedDaysCount) * 100) : 0,
-          protein_target_pct:
-            loggedDaysCount > 0 ? Math.round((daysHitProtein / loggedDaysCount) * 100) : 0,
+          calorie_target_pct: share((d, t) => Math.abs(d.cal - t.calories_kcal) <= t.calories_kcal * 0.1),
+          protein_target_pct: share((d, t) => d.pro >= t.protein_g * 0.9),
           logging_consistency_pct: Math.round((loggedDaysCount / days) * 100),
         },
         meal_distribution_pct: {

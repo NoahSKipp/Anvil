@@ -29,7 +29,7 @@ import {
   Utensils,
   Watch,
 } from "lucide-react";
-import { API_KEY_SCOPES, type AiProvider, type ApiKeyScope } from "@anvil/shared";
+import { API_KEY_SCOPES, saltG, sodiumFromSalt, type AiProvider, type ApiKeyScope } from "@anvil/shared";
 import { apiDelete, apiGet, apiPost, apiPut } from "../lib/api";
 import { triggerAnvilBack, useBackHandler } from "../lib/back-navigation";
 import {
@@ -1178,7 +1178,7 @@ export function SettingsPage({
                             ["fat_g", "Fat (g)"],
                             ["fiber_g", "Fiber (g)"],
                             ["sugar_g", "Sugar (g)"],
-                            ["sodium_mg", "Sodium (mg)"],
+                            ["sodium_mg", "Salt (g)"],
                             ["water_ml", "Water (ml)"],
                           ] as const
                         ).map(([field, label]) => (
@@ -1186,9 +1186,11 @@ export function SettingsPage({
                             <Label className="text-xs mb-0.5">{label}</Label>
                             <Input
                               type="number"
-                              value={g[field]}
+                              step="any"
+                              value={field === "sodium_mg" ? saltG(g[field]) : g[field]}
                               onChange={(e) => {
-                                const val = Number(e.target.value) || 0;
+                                const typed = Number(e.target.value) || 0;
+                                const val = field === "sodium_mg" ? sodiumFromSalt(typed) : typed;
                                 setGoalsDraft((prev) =>
                                   prev.map((row, i) => (i === realIdx ? { ...row, [field]: val } : row))
                                 );

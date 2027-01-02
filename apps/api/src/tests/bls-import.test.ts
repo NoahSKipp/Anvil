@@ -25,9 +25,11 @@ async function fixtureZip(): Promise<Buffer> {
     "FIBT Ballaststoffe [g/100g]",
     "SUGAR Zucker [g/100g]",
     "NA Natrium [mg/100g]",
+    "FASAT Fettsäuren, gesättigt [g/100g]",
+    "VITC Vitamin C [µg/100g]",
   ]);
-  ws.addRow(["E110000", "Hühnerei Vollei roh", "Chicken egg whole raw", 137, "x", "y", 12.4, 0.3, 9.3, 0, 0.3, 129]);
-  ws.addRow(["B100000", "Roggenbrot", "Rye bread", 220, "x", "y", 6.5, "42,1", 1.2, 6.5, 2.1, 480]);
+  ws.addRow(["E110000", "Hühnerei Vollei roh", "Chicken egg whole raw", 137, "x", "y", 12.4, 0.3, 9.3, 0, 0.3, 129, 2.7, 0]);
+  ws.addRow(["B100000", "Roggenbrot", "Rye bread", 220, "x", "y", 6.5, "42,1", 1.2, 6.5, 2.1, 480, null, 1500]);
   ws.addRow(["X999999", "Leer", "Empty", null, "", "", null, null, null, null, null, null]);
   const xlsx = Buffer.from(await wb.xlsx.writeBuffer());
   const zip = new AdmZip();
@@ -60,10 +62,12 @@ describe("BLS import", () => {
     );
     expect(egg?.caloriesKcal).toBe(137);
     expect(egg?.proteinG).toBe(12.4);
+    expect(egg?.nutrients).toEqual({ saturated_fat_g: 2.7, vitamin_c_mg: 0 });
     expect(egg?.name).toBe("Hühnerei Vollei roh (Chicken egg whole raw)");
     const bread = (await db.select().from(foods).where(eq(foods.externalId, "B100000")))[0];
     expect(bread.carbsG).toBe(42.1);
     expect(bread.sodiumMg).toBe(480);
+    expect(bread.nutrients).toEqual({ vitamin_c_mg: 1.5 });
 
     // Re-import updates instead of duplicating
     await importBlsArchive(await fixtureZip(), "BLS_4_0_2025_DE.zip");

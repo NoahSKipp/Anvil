@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { Camera, X } from "lucide-react";
+import { scaleNutrients, sodiumFromSalt } from "@anvil/shared";
 import { ApiError, apiPost } from "../../lib/api";
 import { forPortion } from "../../lib/portion";
 import type { FoodItem } from "../../lib/types";
@@ -31,6 +32,7 @@ export function CommunityFoodModal({
   const [protein, setProtein] = useState("");
   const [carbs, setCarbs] = useState("");
   const [fat, setFat] = useState("");
+  const [saturated, setSaturated] = useState("");
   const [fiber, setFiber] = useState("");
   const [sugar, setSugar] = useState("");
   const [salt, setSalt] = useState("");
@@ -45,6 +47,7 @@ export function CommunityFoodModal({
     setProtein("");
     setCarbs("");
     setFat("");
+    setSaturated("");
     setFiber("");
     setSugar("");
     setSalt("");
@@ -82,12 +85,12 @@ export function CommunityFoodModal({
             fat_g: num(fat),
             fiber_g: num(fiber),
             sugar_g: num(sugar),
-            // Labels list salt; sodium = salt / 2.5
-            sodium_mg: num(salt) * 400,
+            sodium_mg: sodiumFromSalt(num(salt)),
           },
           100,
           size
         ),
+        nutrients: saturated.trim() ? scaleNutrients({ saturated_fat_g: num(saturated) }, size / 100) : null,
         image_url: photo,
       });
       toast("Thanks! Everyone can now find this by barcode.", "success");
@@ -189,6 +192,7 @@ export function CommunityFoodModal({
                 ["Protein (g)", protein, setProtein],
                 ["Carbs (g)", carbs, setCarbs],
                 ["Fat (g)", fat, setFat],
+                ["Saturated fat (g)", saturated, setSaturated],
                 ["Fiber (g)", fiber, setFiber],
                 ["Sugar (g)", sugar, setSugar],
                 ["Salt (g)", salt, setSalt],

@@ -4,9 +4,11 @@ import type {
   ApiKeyScope,
   EquipmentType,
   FoodSource,
+  MealItem,
   MealSlot,
   MeasurementUnit,
   MuscleGroup,
+  Nutrients,
   PrRecordType,
   RpeMode,
   SetType,
@@ -258,7 +260,47 @@ export interface FoodItem {
   ingredients_text?: string | null;
   serving_label?: string | null;
   category?: string | null;
+  nutrients?: Nutrients | null;
   is_favorite: boolean;
+}
+
+/** Something often eaten at a meal, with the usual amount */
+export interface UsualFood {
+  item: MealItem;
+  food: FoodItem | null;
+  times: number;
+}
+
+export interface SavedMeal {
+  id: string;
+  name: string;
+  items: MealItem[];
+}
+
+export interface Fast {
+  id: string;
+  started_at: string;
+  ended_at: string | null;
+  goal_hours: number;
+}
+
+export interface NutritionSummary {
+  range_days: number;
+  logged_days: number;
+  averages: {
+    calories_kcal: number;
+    protein_g: number;
+    carbs_g: number;
+    fat_g: number;
+    fiber_g: number;
+    sugar_g: number;
+    sodium_mg: number;
+    water_ml: number;
+    nutrients?: Nutrients | null;
+  };
+  adherence: { calorie_target_pct: number; protein_target_pct: number };
+  meal_distribution_pct: Record<MealSlot, number>;
+  daily_trend: { date: string; calories_kcal: number; protein_g: number; target_kcal?: number | null }[];
 }
 
 export interface Recipe {
@@ -273,6 +315,8 @@ export interface Recipe {
   fiber_per_serving: number;
   sugar_per_serving: number;
   sodium_per_serving: number;
+  nutrients_per_serving?: Nutrients | null;
+  cooked_weight_g?: number | null;
   ingredients: Array<{
     id: string;
     food_id: string;
@@ -310,6 +354,7 @@ export interface NutritionLogEntry {
   fiber_g: number;
   sugar_g: number;
   sodium_mg: number;
+  nutrients?: Nutrients | null;
   notes: string | null;
   /** Tracked offline and not sent yet */
   waiting?: boolean;

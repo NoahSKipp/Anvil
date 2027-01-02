@@ -1,18 +1,29 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Info, Plus, ScanBarcode, Search, Sparkles, Star, Trash2, Utensils, WifiOff } from "lucide-react";
-import type { MealSlot } from "@anvil/shared";
+import { Check, Info, Pencil, Plus, ScanBarcode, Search, Sparkles, Star, Trash2, Utensils, WifiOff } from "lucide-react";
+import { scaleNutrients, sodiumFromSalt, type MealItem, type MealSlot } from "@anvil/shared";
 import { apiDelete, apiGet, apiPost, apiPut } from "../../lib/api";
 import { useConnection } from "../../lib/offline/connection";
-import { maybeAutoWriteNutrition } from "../../lib/health-connect";
-import { forPortion } from "../../lib/portion";
-import type { FoodItem, Recipe } from "../../lib/types";
+import { forPortion, isMeasured } from "../../lib/portion";
+import { amountText, foodCount, fromFood, fromRecipe, itemKey, kcalOf, logItems, withQuantity } from "../../lib/meal-items";
+import type { FoodItem, Recipe, SavedMeal, UsualFood } from "../../lib/types";
 import { PortionSize } from "./PortionSize";
-import { Badge, Button, Input, Label, Modal, SelectNative, cn, useToast } from "../ui/primitives";
+import { Badge, Button, ConfirmModal, Input, Label, Modal, SelectNative, cn, useToast } from "../ui/primitives";
 import { FoodDetailModal } from "./FoodDetailModal";
 import { dayNote } from "../../lib/viewed-day";
 import { DayPicker } from "./DayPicker";
 import { MealSlotChips } from "./MealSlotChips";
+import { MealTray } from "./MealTray";
+import { RecipeBuilderModal } from "./RecipeBuilderModal";
+import { SavedMealModal, type MealDraft } from "./SavedMealModal";
+
+/** What is opened to choose its amount: one serving, and the food behind it if there is one. */
+interface Picked {
+  item: MealItem;
+  food: FoodItem | null;
+}
+
+const SOURCE_NAMES: Record<string, string> = { openfoodfacts: "OFF", usda: "USDA", bls: "BLS", swissfood: "Swiss", fatsecret: "FatSecret", community: "Community" };
 
 export function FoodSearchModal({
   open,
@@ -42,12 +53,16 @@ export function FoodSearchModal({
     if (open) setMealSlot(initialSlot);
   }, [open, initialSlot]);
 
-  const [tab, setTab] = useState<"search" | "recipes" | "quick" | "custom">("search");
+  const [tab, setTab] = useState<"search" | "meals" | "quick" | "custom">("search");
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [source, setSource] = useState<"all" | "custom" | "community" | "openfoodfacts" | "usda" | "bls" | "fatsecret" | "swissfood">("all");
   const [favOnly, setFavOnly] = useState(false);
-  const [selectedFood, setSelectedFood] = useState<FoodItem | null>(null);
+  const [picked, setPicked] = useState<Picked | null>(null);
+  const [tray, setTray] = useState<MealItem[]>([]);
+  const [mealDraft, setMealDraft] = useState<MealDraft | null>(null);
+  const [builder, setBuilder] = useState<{ open: boolean; recipe: Recipe | null }>({ open: false, recipe: null });
+  const [deleting, setDeleting] = useState<Recipe | null>(null);
   const [qty, setQty] = useState("1");
   const [measureMode, setMeasureMode] = useState<"servings" | "grams">("servings");
   const [gramsVal, setGramsVal] = useState("100");
@@ -71,7 +86,8 @@ export function FoodSearchModal({
   const [cfFat, setCfFat] = useState("0");
   const [cfFiber, setCfFiber] = useState("0");
   const [cfSugar, setCfSugar] = useState("0");
-  const [cfSodium, setCfSodium] = useState("0");
+  const [cfSalt, setCfSalt] = useState("0");
+  const [cfSaturated, setCfSaturated] = useState("");
   const [cfImageUrl, setCfImageUrl] = useState("");
   const [failedImgs, setFailedImgs] = useState<Record<string, boolean>>({});
   const [localDetailFood, setLocalDetailFood] = useState<FoodItem | null>(null);
@@ -93,9 +109,8 @@ export function FoodSearchModal({
     if (open) {
       setQuery("");
       setDebouncedQuery("");
-      setSelectedFood(null);
-      setQty("1");
-      setMeasureMode("servings");
+      setPicked(null);
+      setTray([]);
     }
   }, [open]);
 
@@ -111,32 +126,48 @@ export function FoodSearchModal({
     enabled: open && tab === "search",
   });
 
+  const { data: usualData } = useQuery({
+    queryKey: ["nutrition", "usual", mealSlot],
+    queryFn: () => apiGet<{ items: UsualFood[] }>(`/api/v1/nutrition/usual?slot=${mealSlot}`),
+    enabled: open && tab === "search",
+  });
+  const usual = query.trim() || favOnly || source !== "all" ? [] : usualData?.items ?? [];
+
   const { data: recipesData } = useQuery({
     queryKey: ["recipes"],
     queryFn: () => apiGet<{ recipes: Recipe[] }>("/api/v1/recipes"),
-    enabled: open && tab === "recipes",
+    enabled: open && tab === "meals",
   });
+  const recipes = recipesData?.recipes ?? [];
+  const { data: mealsData } = useQuery({
+    queryKey: ["saved-meals"],
+    queryFn: () => apiGet<{ meals: SavedMeal[] }>("/api/v1/meals"),
+    enabled: open && tab === "meals",
+  });
+  const meals = mealsData?.meals ?? [];
 
-  const logFoodMutation = useMutation({
-    mutationFn: (payload: Record<string, unknown>) => apiPost("/api/v1/nutrition/logs", payload),
-    onSuccess: (_, payload) => {
-      const name = String(payload.name ?? "Meal");
-      const slot = String(payload.meal_slot ?? mealSlot);
-      void maybeAutoWriteNutrition({
-        date: loggedDate,
-        name,
-        mealSlot: slot,
-        calories: Number(payload.calories_kcal ?? 0),
-        protein: Number(payload.protein_g ?? 0),
-        carbs: Number(payload.carbs_g ?? 0),
-        fat: Number(payload.fat_g ?? 0),
-        fiber: Number(payload.fiber_g ?? 0),
-        sugar: Number(payload.sugar_g ?? 0),
-        sodiumMg: Number(payload.sodium_mg ?? 0),
-      });
+  const pick = (item: MealItem, food: FoodItem | null) => {
+    const ticked = tray.find((t) => itemKey(t) === itemKey(item));
+    const amount = ticked ?? item;
+    const measured = isMeasured(amount.serving_unit);
+    setPicked({ item: withQuantity(amount, 1), food });
+    setQty(String(amount.quantity));
+    setGramsVal(String(Math.round(amount.quantity * amount.serving_size * 10) / 10));
+    // An amount like 1.64 servings is easier to read in grams
+    setMeasureMode(measured && amount.quantity % 0.5 !== 0 ? "grams" : "servings");
+  };
+  const isTicked = (item: MealItem) => tray.some((t) => itemKey(t) === itemKey(item));
+  const putInTray = (item: MealItem) => setTray((prev) => [...prev.filter((t) => itemKey(t) !== itemKey(item)), item]);
+  const removeFromTray = (key: string) => setTray((prev) => prev.filter((t) => itemKey(t) !== key));
+  const toggle = (item: MealItem) => (isTicked(item) ? removeFromTray(itemKey(item)) : putInTray(item));
+
+  const logMutation = useMutation({
+    mutationFn: (items: MealItem[]) => logItems(items, loggedDate, mealSlot),
+    onSuccess: (_, items) => {
       queryClient.invalidateQueries({ queryKey: ["nutrition"] });
-      toast(`Logged to ${mealSlot}${dayNote(loggedDate)}`, "success");
-      setSelectedFood(null);
+      toast(`Logged ${items.length === 1 ? items[0].name : foodCount(items.length)} to ${mealSlot}${dayNote(loggedDate)}`, "success");
+      setPicked(null);
+      setTray([]);
       setQaName("");
       setQaCal("");
       setQaPro("");
@@ -147,6 +178,8 @@ export function FoodSearchModal({
     },
     onError: (err: Error) => toast(err.message, "error"),
   });
+  /** Logs something right away, together with what is ticked. */
+  const logNow = (items: MealItem[]) => logMutation.mutate([...tray.filter((t) => !items.some((i) => itemKey(i) === itemKey(t))), ...items]);
 
   const createCustomFoodMutation = useMutation({
     mutationFn: () => {
@@ -165,60 +198,69 @@ export function FoodSearchModal({
             fat_g: Number(cfFat) || 0,
             fiber_g: Number(cfFiber) || 0,
             sugar_g: Number(cfSugar) || 0,
-            sodium_mg: Number(cfSodium) || 0,
+            sodium_mg: sodiumFromSalt(Number(cfSalt) || 0),
           },
           per,
           portion
         ),
+        nutrients: cfSaturated.trim() ? scaleNutrients({ saturated_fat_g: Number(cfSaturated) || 0 }, portion / per) : null,
         image_url: cfImageUrl.trim() || null,
       });
     },
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ["foods-search"] });
       toast(`Created "${res.food.name}"`, "success");
-      setSelectedFood(res.food);
-      setQty("1");
-      setGramsVal(String(res.food.serving_size));
-      setMeasureMode("servings");
+      pick(fromFood(res.food), res.food);
       setTab("search");
       setCfName("");
       setCfBrand("");
       setCfImageUrl("");
       setCfPortion("");
+      setCfSaturated("");
     },
     onError: (err: Error) => toast(err.message, "error"),
   });
 
-  const supportsGrams =
-    selectedFood && (selectedFood.serving_unit.toLowerCase() === "g" || selectedFood.serving_unit.toLowerCase() === "ml");
-  const mult =
-    selectedFood && supportsGrams && measureMode === "grams"
-      ? Math.max(0.01, (parseFloat(gramsVal) || 0) / Math.max(1, selectedFood.serving_size))
-      : Math.max(0.05, parseFloat(qty) || 1);
+  const supportsGrams = picked !== null && isMeasured(picked.item.serving_unit);
+  const amount = supportsGrams && measureMode === "grams" ? (parseFloat(gramsVal) || 0) / picked.item.serving_size : parseFloat(qty) || 0;
+  const chosen = picked && withQuantity(picked.item, Math.max(0.001, amount));
 
   const displayedFoods = favOnly
     ? (foodsData?.foods ?? []).filter((f) => f.is_favorite)
     : foodsData?.foods ?? [];
 
-  const quickLogFood = (f: FoodItem) => {
-    logFoodMutation.mutate({
-      logged_date: loggedDate,
-      meal_slot: mealSlot,
-      entry_type: "food",
-      food_id: f.id,
-      name: f.name,
-      brand: f.brand,
-      quantity: 1,
-      serving_size: f.serving_size,
-      serving_unit: f.serving_unit,
-      calories_kcal: Math.round(f.calories_kcal * 100) / 100,
-      protein_g: Math.round(f.protein_g * 100) / 100,
-      carbs_g: Math.round(f.carbs_g * 100) / 100,
-      fat_g: Math.round(f.fat_g * 100) / 100,
-      fiber_g: Math.round(f.fiber_g * 100) / 100,
-      sugar_g: Math.round(f.sugar_g * 100) / 100,
-      sodium_mg: Math.round(f.sodium_mg * 100) / 100,
-    });
+  const thumb = (food: FoodItem | null) => (
+    <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-surface">
+      {food?.image_url && !failedImgs[food.id] ? (
+        <img
+          src={food.image_url}
+          alt=""
+          loading="lazy"
+          onError={() => setFailedImgs((p) => ({ ...p, [food.id]: true }))}
+          className="h-full w-full object-cover"
+        />
+      ) : (
+        <Utensils className="h-4 w-4 text-ink-faint" />
+      )}
+    </span>
+  );
+  const tick = (item: MealItem) => {
+    const on = isTicked(item);
+    return (
+      <button
+        type="button"
+        role="checkbox"
+        aria-checked={on}
+        aria-label={`Select ${item.name}`}
+        onClick={() => toggle(item)}
+        className={cn(
+          "flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg transition-colors",
+          on ? "bg-primary text-on-primary" : "bg-raised text-ink-soft hover:text-ink"
+        )}
+      >
+        {on ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+      </button>
+    );
   };
 
   return (
@@ -259,7 +301,7 @@ export function FoodSearchModal({
         <div className="grid grid-cols-4 gap-1 rounded-xl bg-well p-1 border border-ink/[0.06]">
           {[
             { id: "search", label: "Search" },
-            { id: "recipes", label: "Recipes" },
+            { id: "meals", label: "Meals" },
             { id: "quick", label: "Quick Add" },
             { id: "custom", label: "New Food" },
           ].map((t) => (
@@ -268,7 +310,7 @@ export function FoodSearchModal({
               type="button"
               onClick={() => {
                 setTab(t.id as typeof tab);
-                setSelectedFood(null);
+                setPicked(null);
               }}
               className={cn(
                 "py-1.5 text-xs font-medium rounded-lg cursor-pointer transition-colors",
@@ -280,41 +322,27 @@ export function FoodSearchModal({
           ))}
         </div>
 
-        {selectedFood ? (
+        {picked && chosen ? (
           <div className="rounded-xl bg-well border border-ink/40 p-4 space-y-4">
             <div className="flex items-start justify-between gap-2">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-12 h-12 rounded-xl bg-surface overflow-hidden flex items-center justify-center shrink-0">
-                  {selectedFood.image_url && !failedImgs[selectedFood.id] ? (
-                    <img
-                      src={selectedFood.image_url}
-                      alt={selectedFood.name}
-                      onError={() =>
-                        setFailedImgs((p) => ({ ...p, [selectedFood.id]: true }))
-                      }
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <Utensils className="w-5 h-5 text-ink-faint" />
+              <div className="flex min-w-0 items-center gap-3">
+                {thumb(picked.food)}
+                <div className="min-w-0">
+                  <h3 className="truncate text-sm font-semibold text-ink">{picked.item.name}</h3>
+                  {picked.item.brand && <p className="truncate text-xs text-ink-muted">{picked.item.brand}</p>}
+                  {picked.food && (
+                    <button
+                      type="button"
+                      onClick={() => openFoodDetail(picked.food!)}
+                      className="mt-0.5 inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-ink-soft hover:underline"
+                    >
+                      <Info className="h-3 w-3" /> View Food Page
+                    </button>
                   )}
                 </div>
-                <div className="min-w-0">
-                  <h3 className="text-sm font-semibold text-ink truncate">{selectedFood.name}</h3>
-                  <p className="text-xs text-ink-muted truncate">
-                    {selectedFood.brand ?? selectedFood.source} · {selectedFood.serving_size}
-                    {selectedFood.serving_unit} per serving
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => openFoodDetail(selectedFood)}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-ink-soft hover:underline mt-0.5 cursor-pointer"
-                  >
-                    <Info className="w-3 h-3" /> View Food Page
-                  </button>
-                </div>
               </div>
-              <Button size="sm" variant="ghost" onClick={() => setSelectedFood(null)}>
-                Change
+              <Button size="sm" variant="ghost" onClick={() => setPicked(null)}>
+                Back
               </Button>
             </div>
 
@@ -334,31 +362,34 @@ export function FoodSearchModal({
                   type="button"
                   onClick={() => {
                     setMeasureMode("grams");
-                    setGramsVal(String(Math.round(selectedFood.serving_size * (parseFloat(qty) || 1))));
+                    setGramsVal(String(Math.round(picked.item.serving_size * (parseFloat(qty) || 1))));
                   }}
                   className={cn(
                     "py-1 text-xs font-semibold rounded-md cursor-pointer transition-colors",
                     measureMode === "grams" ? "bg-primary text-on-primary" : "text-ink-muted hover:text-ink"
                   )}
                 >
-                  Exact {selectedFood.serving_unit}
+                  Exact {picked.item.serving_unit}
                 </button>
               </div>
             )}
 
-            <PortionSize
-              food={selectedFood}
-              onChange={(f) => {
-                setSelectedFood(f);
-                setGramsVal(String(f.serving_size));
-                setMeasureMode("servings");
-              }}
-            />
+            {picked.food && (
+              <PortionSize
+                food={picked.food}
+                onChange={(f) => {
+                  setPicked({ item: fromFood(f), food: f });
+                  setQty("1");
+                  setGramsVal(String(f.serving_size));
+                  setMeasureMode("servings");
+                }}
+              />
+            )}
 
             {supportsGrams && measureMode === "grams" ? (
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <Label>Amount ({selectedFood.serving_unit})</Label>
+                  <Label>Amount ({picked.item.serving_unit})</Label>
                   <Input
                     type="number"
                     inputMode="decimal"
@@ -418,10 +449,10 @@ export function FoodSearchModal({
 
             <div className="grid grid-cols-4 gap-2 text-center">
               {[
-                { label: "Calories", val: Math.round(selectedFood.calories_kcal * mult), unit: "" },
-                { label: "Protein", val: (selectedFood.protein_g * mult).toFixed(1), unit: "g", color: "text-success" },
-                { label: "Carbs", val: (selectedFood.carbs_g * mult).toFixed(1), unit: "g", color: "text-warning" },
-                { label: "Fat", val: (selectedFood.fat_g * mult).toFixed(1), unit: "g", color: "text-danger" },
+                { label: "Calories", val: Math.round(chosen.calories_kcal), unit: "" },
+                { label: "Protein", val: chosen.protein_g.toFixed(1), unit: "g", color: "text-success" },
+                { label: "Carbs", val: chosen.carbs_g.toFixed(1), unit: "g", color: "text-warning" },
+                { label: "Fat", val: chosen.fat_g.toFixed(1), unit: "g", color: "text-danger" },
               ].map((m) => (
                 <div key={m.label} className="rounded-lg bg-surface p-2.5">
                   <div className="text-xs text-ink-faint ">{m.label}</div>
@@ -433,32 +464,21 @@ export function FoodSearchModal({
               ))}
             </div>
 
-            <Button
-              className="w-full"
-              disabled={logFoodMutation.isPending}
-              onClick={() =>
-                logFoodMutation.mutate({
-                  logged_date: loggedDate,
-                  meal_slot: mealSlot,
-                  entry_type: "food",
-                  food_id: selectedFood.id,
-                  name: selectedFood.name,
-                  brand: selectedFood.brand,
-                  quantity: Math.round(mult * 1000) / 1000,
-                  serving_size: selectedFood.serving_size,
-                  serving_unit: selectedFood.serving_unit,
-                  calories_kcal: Math.round(selectedFood.calories_kcal * mult * 100) / 100,
-                  protein_g: Math.round(selectedFood.protein_g * mult * 100) / 100,
-                  carbs_g: Math.round(selectedFood.carbs_g * mult * 100) / 100,
-                  fat_g: Math.round(selectedFood.fat_g * mult * 100) / 100,
-                  fiber_g: Math.round(selectedFood.fiber_g * mult * 100) / 100,
-                  sugar_g: Math.round(selectedFood.sugar_g * mult * 100) / 100,
-                  sodium_mg: Math.round(selectedFood.sodium_mg * mult * 100) / 100,
-                })
-              }
-            >
-              <Plus className="w-4 h-4" /> Log Food
-            </Button>
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                variant="secondary"
+                disabled={!(amount > 0)}
+                onClick={() => {
+                  putInTray(chosen);
+                  setPicked(null);
+                }}
+              >
+                {isTicked(chosen) ? "Change amount" : "Add more"}
+              </Button>
+              <Button disabled={logMutation.isPending || !(amount > 0)} onClick={() => logNow([chosen])}>
+                {tray.length > 0 && !(tray.length === 1 && isTicked(chosen)) ? "Log all" : "Log"}
+              </Button>
+            </div>
           </div>
         ) : tab === "search" ? (
           <div className="space-y-3">
@@ -467,7 +487,7 @@ export function FoodSearchModal({
                 <Search className="w-4 h-4 text-ink-faint absolute left-3 top-1/2 -translate-y-1/2" />
                 <Input
                   autoFocus
-                  placeholder="Search foods, OpenFoodFacts & USDA..."
+                  placeholder="Search foods"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   className="pl-9"
@@ -504,7 +524,29 @@ export function FoodSearchModal({
                 <WifiOff className="w-3.5 h-3.5 shrink-0" /> Offline: only foods this device already knows. Quick Add works too.
               </p>
             )}
-            <div className="max-h-[50vh] overflow-y-auto rounded-xl border border-ink/[0.06] bg-well divide-y divide-ink/[0.06]">
+            {usual.length > 0 && (
+              <section>
+                <h3 className="mb-1.5 text-sm font-semibold text-ink">Your usual {mealSlot}</h3>
+                <div className="divide-y divide-ink/[0.06] rounded-xl bg-well">
+                  {usual.map(({ item, food }) => (
+                    <div key={itemKey(item)} className="flex items-center gap-2 px-3 py-2">
+                      <button type="button" onClick={() => pick(item, food)} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left">
+                        {thumb(food)}
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-medium text-ink">{item.name}</span>
+                          <span className="block truncate text-xs text-ink-muted tabular-nums">
+                            {amountText(item)} · {Math.round(item.calories_kcal)} kcal
+                          </span>
+                        </span>
+                      </button>
+                      {tick(item)}
+                    </div>
+                  ))}
+                </div>
+                <h3 className="mb-[-0.375rem] mt-4 text-sm font-semibold text-ink">All foods</h3>
+              </section>
+            )}
+            <div className="divide-y divide-ink/[0.06] rounded-xl bg-well">
               {isFetching && displayedFoods.length === 0 ? (
                 <div className="p-6 text-center text-xs text-ink-muted">Searching databases...</div>
               ) : displayedFoods.length === 0 ? (
@@ -515,180 +557,134 @@ export function FoodSearchModal({
                 </div>
               ) : (
                 displayedFoods.map((f) => (
-                  <div
-                    key={f.id}
-                    className="flex items-center justify-between gap-2 px-3 py-2.5 hover:bg-raised transition-colors"
-                  >
+                  <div key={f.id} className="flex items-center gap-1 px-3 py-2">
+                    <button type="button" onClick={() => pick(fromFood(f), f)} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left">
+                      {thumb(f)}
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-1.5">
+                          <span className="truncate text-sm font-medium text-ink">{f.name}</span>
+                          <Badge tone="neutral">{SOURCE_NAMES[f.source] ?? "Mine"}</Badge>
+                        </span>
+                        <span className="mt-0.5 block truncate text-xs text-ink-muted tabular-nums">
+                          {f.serving_size} {f.serving_unit} · {Math.round(f.calories_kcal)} kcal · P {Math.round(f.protein_g)} · C{" "}
+                          {Math.round(f.carbs_g)} · F {Math.round(f.fat_g)}
+                        </span>
+                      </span>
+                    </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        setSelectedFood(f);
-                        setQty("1");
-                        setGramsVal(String(f.serving_size));
-                        setMeasureMode("servings");
+                      onClick={async () => {
+                        try {
+                          await apiPut(`/api/v1/foods/${f.id}`, { is_favorite: !f.is_favorite });
+                          queryClient.invalidateQueries({ queryKey: ["foods-search"] });
+                        } catch (err) {
+                          toast(err instanceof Error ? err.message : "Failed to update favorite", "error");
+                        }
                       }}
-                      className="flex items-center gap-2.5 text-left min-w-0 flex-1 cursor-pointer"
+                      className="flex h-10 w-9 shrink-0 cursor-pointer items-center justify-center text-ink-faint hover:text-warning"
+                      aria-label={f.is_favorite ? "Remove from favorites" : "Add to favorites"}
                     >
-                      <div className="w-10 h-10 rounded-lg bg-surface overflow-hidden flex items-center justify-center shrink-0">
-                        {f.image_url && !failedImgs[f.id] ? (
-                          <img
-                            src={f.image_url}
-                            alt=""
-                            loading="lazy"
-                            onError={() =>
-                              setFailedImgs((p) => ({ ...p, [f.id]: true }))
-                            }
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <Utensils className="w-4 h-4 text-ink-faint" />
-                        )}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
-                          <span className="truncate text-sm font-medium text-ink">{f.name}</span>
-                          <Badge
-                            tone={
-                              f.source === "openfoodfacts"
-                                ? "cyan"
-                                : f.source === "usda"
-                                ? "blue"
-                                : "neutral"
-                            }
-                          >
-                            {f.source === "openfoodfacts" ? "OFF" : f.source === "usda" ? "USDA" : f.source === "bls" ? "BLS" : f.source === "swissfood" ? "Swiss" : f.source === "fatsecret" ? "FatSecret" : f.source === "community" ? "Community" : "Mine"}
-                          </Badge>
-                        </div>
-                        <div className="text-xs text-ink-muted font-mono tabular-nums mt-0.5 truncate">
-                          {Math.round(f.calories_kcal)} kcal · P {Math.round(f.protein_g)}g · C{" "}
-                          {Math.round(f.carbs_g)}g · F {Math.round(f.fat_g)}g ({f.serving_size}
-                          {f.serving_unit})
-                        </div>
-                      </div>
+                      <Star className={cn("h-4 w-4", f.is_favorite && "fill-warning text-warning")} />
                     </button>
-                    <div className="flex items-center gap-0.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => openFoodDetail(f)}
-                        className="p-1.5 text-ink-faint hover:text-ink-soft cursor-pointer"
-                        title="View food details"
-                      >
-                        <Info className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          try {
-                            await apiPut(`/api/v1/foods/${f.id}`, { is_favorite: !f.is_favorite });
-                            queryClient.invalidateQueries({ queryKey: ["foods-search"] });
-                          } catch (err) {
-                            toast(err instanceof Error ? err.message : "Failed to update favorite", "error");
-                          }
-                        }}
-                        className="p-1.5 text-ink-faint hover:text-warning cursor-pointer"
-                        title="Toggle favorite"
-                      >
-                        <Star
-                          className={cn("w-4 h-4", f.is_favorite && "fill-warning text-warning")}
-                        />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => quickLogFood(f)}
-                        disabled={logFoodMutation.isPending}
-                        title={`Quick log 1 serving to ${mealSlot}`}
-                        className="h-8 w-8 rounded-lg bg-raised text-ink-soft hover:bg-primary hover:text-on-primary flex items-center justify-center cursor-pointer transition-colors"
-                      >
-                        <Plus className="w-4 h-4" />
-                      </button>
-                    </div>
+                    {tick(fromFood(f))}
                   </div>
                 ))
               )}
             </div>
           </div>
-        ) : tab === "recipes" ? (
-          <div className="space-y-2 max-h-[50vh] overflow-y-auto">
-            {(recipesData?.recipes ?? []).length === 0 ? (
-              <div className="p-6 text-center text-xs text-ink-faint">
-                No custom recipes yet. Create one from the Nutrition page!
-              </div>
-            ) : (
-              (recipesData?.recipes ?? []).map((r) => (
-                <div
-                  key={r.id}
-                  className="w-full flex items-center justify-between gap-2 rounded-xl bg-well border border-ink/[0.06] px-4 py-3 hover:bg-raised"
-                >
-                  <button
-                    type="button"
-                    onClick={() =>
-                      logFoodMutation.mutate({
-                        logged_date: loggedDate,
-                        meal_slot: mealSlot,
-                        entry_type: "recipe",
-                        recipe_id: r.id,
-                        name: r.name,
-                        quantity: 1,
-                        serving_size: 1,
-                        serving_unit: "serving",
-                        calories_kcal: r.calories_per_serving,
-                        protein_g: r.protein_per_serving,
-                        carbs_g: r.carbs_per_serving,
-                        fat_g: r.fat_per_serving,
-                        fiber_g: r.fiber_per_serving,
-                        sugar_g: r.sugar_per_serving,
-                        sodium_mg: r.sodium_per_serving,
-                      })
-                    }
-                    className="flex-1 flex items-center justify-between gap-3 text-left cursor-pointer"
-                  >
-                    <div>
-                      <div className="text-sm font-semibold text-ink">{r.name}</div>
-                      <div className="text-xs text-ink-muted font-mono tabular-nums">
-                        {Math.round(r.calories_per_serving)} kcal · P {Math.round(r.protein_per_serving)}g · C{" "}
-                        {Math.round(r.carbs_per_serving)}g · F {Math.round(r.fat_per_serving)}g / serving
-                      </div>
+        ) : tab === "meals" ? (
+          <div className="space-y-5">
+            <section>
+              <h3 className="mb-1.5 text-sm font-semibold text-ink">Saved meals</h3>
+              {meals.length === 0 ? (
+                <p className="rounded-xl bg-well p-4 text-sm text-ink-muted">
+                  Select a few foods and tap the bookmark, or save a meal from its menu on the Nutrition page.
+                </p>
+              ) : (
+                <div className="divide-y divide-ink/[0.06] rounded-xl bg-well">
+                  {meals.map((m) => (
+                    <div key={m.id} className="flex items-center gap-2 px-3 py-2">
+                      <button type="button" onClick={() => setMealDraft(m)} className="flex min-h-10 min-w-0 flex-1 cursor-pointer items-center gap-2 text-left">
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-medium text-ink">{m.name}</span>
+                          <span className="block text-xs text-ink-muted tabular-nums">
+                            {foodCount(m.items.length)} · {kcalOf(m.items)} kcal
+                          </span>
+                        </span>
+                        <Pencil className="h-3.5 w-3.5 shrink-0 text-ink-muted" aria-label="Edit" />
+                      </button>
+                      <Button size="sm" variant="secondary" disabled={logMutation.isPending} onClick={() => logNow(m.items)}>
+                        Log
+                      </Button>
                     </div>
-                    <Badge tone="emerald">Log 1</Badge>
-                  </button>
-                  <button
-                    type="button"
-                    title="Delete recipe"
-                    onClick={async () => {
-                      try {
-                        await apiDelete(`/api/v1/recipes/${r.id}`);
-                        queryClient.invalidateQueries({ queryKey: ["recipes"] });
-                        toast(`Deleted recipe "${r.name}"`, "info");
-                      } catch (err) {
-                        toast(err instanceof Error ? err.message : "Failed to delete recipe", "error");
-                      }
-                    }}
-                    className="p-1.5 text-ink-faint hover:text-danger cursor-pointer shrink-0"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  ))}
                 </div>
-              ))
-            )}
+              )}
+            </section>
+            <section>
+              <div className="mb-1.5 flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-ink">Recipes</h3>
+                <Button size="sm" variant="ghost" onClick={() => setBuilder({ open: true, recipe: null })}>
+                  <Plus className="h-4 w-4" /> New recipe
+                </Button>
+              </div>
+              {recipes.length > 0 && (
+                <div className="divide-y divide-ink/[0.06] rounded-xl bg-well">
+                  {recipes.map((r) => {
+                    const item = fromRecipe(r);
+                    return (
+                      <div key={r.id} className="flex items-center gap-1 px-3 py-2">
+                        <button type="button" onClick={() => pick(item, null)} className="min-h-10 min-w-0 flex-1 cursor-pointer text-left">
+                          <span className="block truncate text-sm font-medium text-ink">{r.name}</span>
+                          <span className="block truncate text-xs text-ink-muted tabular-nums">
+                            {amountText(item)} · {Math.round(item.calories_kcal)} kcal
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Edit ${r.name}`}
+                          onClick={() => setBuilder({ open: true, recipe: r })}
+                          className="flex h-10 w-9 shrink-0 cursor-pointer items-center justify-center text-ink-muted hover:text-ink"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Delete ${r.name}`}
+                          onClick={() => setDeleting(r)}
+                          className="flex h-10 w-9 shrink-0 cursor-pointer items-center justify-center text-ink-muted hover:text-danger"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                        {tick(item)}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
           </div>
         ) : tab === "quick" ? (
           <form
             className="space-y-3"
             onSubmit={(e) => {
               e.preventDefault();
-              logFoodMutation.mutate({
-                logged_date: loggedDate,
-                meal_slot: mealSlot,
-                entry_type: "quick_add",
-                name: qaName.trim() || "Quick Add",
-                quantity: 1,
-                serving_size: 1,
-                serving_unit: "serving",
-                calories_kcal: Number(qaCal) || 0,
-                protein_g: Number(qaPro) || 0,
-                carbs_g: Number(qaCarb) || 0,
-                fat_g: Number(qaFat) || 0,
-              });
+              logNow([
+                {
+                  entry_type: "quick_add",
+                  name: qaName.trim() || "Quick Add",
+                  quantity: 1,
+                  serving_size: 1,
+                  serving_unit: "serving",
+                  calories_kcal: Number(qaCal) || 0,
+                  protein_g: Number(qaPro) || 0,
+                  carbs_g: Number(qaCarb) || 0,
+                  fat_g: Number(qaFat) || 0,
+                  fiber_g: 0,
+                  sugar_g: 0,
+                  sodium_mg: 0,
+                },
+              ]);
             }}
           >
             <div>
@@ -713,7 +709,7 @@ export function FoodSearchModal({
                 <Input type="number" step="any" value={qaFat} onChange={(e) => setQaFat(e.target.value)} placeholder="0" />
               </div>
             </div>
-            <Button type="submit" className="w-full" disabled={logFoodMutation.isPending}>
+            <Button type="submit" className="w-full" disabled={logMutation.isPending}>
               Quick Add to {mealSlot}
             </Button>
           </form>
@@ -754,9 +750,10 @@ export function FoodSearchModal({
               <div><Label>Protein (g)</Label><Input type="number" step="any" value={cfPro} onChange={(e) => setCfPro(e.target.value)} /></div>
               <div><Label>Carbs (g)</Label><Input type="number" step="any" value={cfCarb} onChange={(e) => setCfCarb(e.target.value)} /></div>
               <div><Label>Fat (g)</Label><Input type="number" step="any" value={cfFat} onChange={(e) => setCfFat(e.target.value)} /></div>
+              <div><Label>Saturated fat (g)</Label><Input type="number" step="any" value={cfSaturated} onChange={(e) => setCfSaturated(e.target.value)} placeholder="0" /></div>
               <div><Label>Fiber (g)</Label><Input type="number" step="any" value={cfFiber} onChange={(e) => setCfFiber(e.target.value)} /></div>
               <div><Label>Sugar (g)</Label><Input type="number" step="any" value={cfSugar} onChange={(e) => setCfSugar(e.target.value)} /></div>
-              <div><Label>Sodium (mg)</Label><Input type="number" step="any" value={cfSodium} onChange={(e) => setCfSodium(e.target.value)} /></div>
+              <div><Label>Salt (g)</Label><Input type="number" step="any" value={cfSalt} onChange={(e) => setCfSalt(e.target.value)} /></div>
             </div>
             <div>
               <Label>One serving is ({cfUnit.trim() || "g"})</Label>
@@ -776,7 +773,34 @@ export function FoodSearchModal({
             </Button>
           </form>
         )}
+        {!picked && (
+          <MealTray
+            items={tray}
+            busy={logMutation.isPending}
+            logLabel="Log"
+            onRemove={removeFromTray}
+            onSave={() => setMealDraft({ name: "", items: tray })}
+            onLog={() => logNow([])}
+          />
+        )}
       </div>
+
+      <SavedMealModal draft={mealDraft} onClose={() => setMealDraft(null)} />
+      <RecipeBuilderModal open={builder.open} recipe={builder.recipe} onOpenChange={(o) => setBuilder((b) => ({ ...b, open: o }))} />
+      <ConfirmModal
+        open={deleting !== null}
+        onOpenChange={(o) => !o && setDeleting(null)}
+        title="Delete recipe?"
+        description={`"${deleting?.name ?? ""}" is removed from your recipes. What you already logged stays.`}
+        onConfirm={async () => {
+          try {
+            await apiDelete(`/api/v1/recipes/${deleting!.id}`);
+            await queryClient.invalidateQueries({ queryKey: ["recipes"] });
+          } catch (err) {
+            toast(err instanceof Error ? err.message : "Failed to delete recipe", "error");
+          }
+        }}
+      />
 
       {!onOpenFoodDetail && (
         <FoodDetailModal

@@ -6,6 +6,7 @@ import { dayNote } from "../../lib/viewed-day";
 import { DayPicker } from "./DayPicker";
 import { apiGet, apiPost } from "../../lib/api";
 import { maybeAutoWriteNutrition } from "../../lib/health-connect";
+import { DICTATION_MISSING, dictate } from "../../lib/dictation";
 import type { AiSettings } from "../../lib/types";
 import { resizeImageToDataUrl } from "../social/AvatarUploader";
 import { Badge, Button, Input, Label, Modal, SelectNative, Textarea, cn, useToast } from "../ui/primitives";
@@ -59,36 +60,17 @@ export function AiMealParserModal({
     }
   }, [open, mealSlot]);
 
-  const handleVoice = () => {
-    const SpeechRec =
-      (window as unknown as { SpeechRecognition?: new () => SpeechRecognitionLike; webkitSpeechRecognition?: new () => SpeechRecognitionLike }).SpeechRecognition ||
-      (window as unknown as { webkitSpeechRecognition?: new () => SpeechRecognitionLike }).webkitSpeechRecognition;
-    if (!SpeechRec) {
-      toast("Speech dictation is not supported in this browser.", "info");
-      return;
-    }
-    const rec = new SpeechRec();
-    rec.lang = "en-US";
-    rec.interimResults = false;
+  const handleVoice = async () => {
     setListening(true);
-    rec.onresult = (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => {
-      const transcript = e.results?.[0]?.[0]?.transcript ?? "";
-      setText((prev) => (prev ? `${prev} ${transcript}` : transcript));
+    try {
+      const said = (await dictate()).trim();
+      if (said) setText((prev) => (prev ? `${prev} ${said}` : said));
+    } catch (err) {
+      toast(err instanceof Error ? err.message : DICTATION_MISSING, "info");
+    } finally {
       setListening(false);
-    };
-    rec.onerror = () => setListening(false);
-    rec.onend = () => setListening(false);
-    rec.start();
+    }
   };
-
-  interface SpeechRecognitionLike {
-    lang: string;
-    interimResults: boolean;
-    onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
-    onerror: () => void;
-    onend: () => void;
-    start: () => void;
-  }
 
   const addPhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
@@ -350,7 +332,8 @@ export function AiMealParserModal({
                 </Label>
                 <button
                   type="button"
-                  onClick={handleVoice}
+                  disabled={listening}
+                  onClick={() => void handleVoice()}
                   className={cn(
                     "inline-flex items-center gap-1 text-xs font-medium cursor-pointer",
                     listening ? "text-danger" : "text-ink-soft hover:text-ink-soft"

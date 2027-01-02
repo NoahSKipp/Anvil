@@ -62,7 +62,9 @@
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Anvil connects to your own server when it runs in your home network.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Anvil records sound when you film a video for a post.</string>
+	<string>Anvil records sound when you film a video for a post, or when you say what you ate.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Anvil turns what you say about a meal into text.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Anvil saves the share cards you make to your photos.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

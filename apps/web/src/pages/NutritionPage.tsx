@@ -57,6 +57,13 @@ import { ProgressPhotosModal } from "../components/nutrition/ProgressPhotosModal
 import { FoodSearchModal } from "../components/nutrition/FoodSearchModal";
 import { BarcodeScannerModal } from "../components/nutrition/BarcodeScannerModal";
 import { RecipeBuilderModal } from "../components/nutrition/RecipeBuilderModal";
+import { MealMenu } from "../components/nutrition/MealMenu";
+import { CopyMealsModal, type CopyPlan } from "../components/nutrition/CopyMealsModal";
+import { SavedMealModal, type MealDraft } from "../components/nutrition/SavedMealModal";
+import { DayNutrientsModal } from "../components/nutrition/DayNutrientsModal";
+import { NutritionTrendsCard } from "../components/nutrition/NutritionTrends";
+import { FastingCard } from "../components/nutrition/FastingCard";
+import { fromEntry } from "../lib/meal-items";
 import { AiMealParserModal } from "../components/nutrition/AiMealParserModal";
 import { CompareCaloriesCard } from "../components/social/FriendNutrition";
 import { FoodDetailModal } from "../components/nutrition/FoodDetailModal";
@@ -69,7 +76,7 @@ const SLOT_LABELS: Record<MealSlot, string> = {
   snacks: "Snacks",
 };
 
-type NutritionSectionId = "rings" | "friends" | "water" | "body" | "meals";
+type NutritionSectionId = "rings" | "friends" | "water" | "body" | "meals" | "trends" | "fasting";
 interface NutritionSection {
   id: NutritionSectionId;
   visible: boolean;
@@ -81,6 +88,8 @@ const NUTRITION_SECTION_LABELS: Record<NutritionSectionId, string> = {
   water: "Water",
   body: "Body weight & measurements",
   meals: "Meals",
+  trends: "Trends",
+  fasting: "Fasting",
 };
 const DEFAULT_NUTRITION_LAYOUT: NutritionSection[] = [
   { id: "rings", visible: true },
@@ -88,6 +97,8 @@ const DEFAULT_NUTRITION_LAYOUT: NutritionSection[] = [
   { id: "water", visible: true },
   { id: "body", visible: true },
   { id: "meals", visible: true },
+  { id: "trends", visible: true },
+  { id: "fasting", visible: true },
 ];
 
 function loadNutritionLayout(): NutritionSection[] {
@@ -173,7 +184,9 @@ export function NutritionPage({
   const [editingByGrams, setEditingByGrams] = useState(false);
   const [editingDate, setEditingDate] = useState("");
   const [editingSlot, setEditingSlot] = useState<MealSlot>("lunch");
-  const [copyingYesterday, setCopyingYesterday] = useState(false);
+  const [copyPlan, setCopyPlan] = useState<CopyPlan | null>(null);
+  const [mealDraft, setMealDraft] = useState<MealDraft | null>(null);
+  const [nutrientsOpen, setNutrientsOpen] = useState(false);
   const canGrams = Boolean(
     editingEntry && ["g", "ml"].includes(editingEntry.serving_unit.toLowerCase()) && editingEntry.serving_size > 0
   );
@@ -212,50 +225,6 @@ export function NutritionPage({
       toast("Water logged", "success");
     },
   });
-
-  const handleCopyYesterday = async () => {
-    const yesterday = addDaysIsoDate(date, -1);
-    setCopyingYesterday(true);
-    try {
-      const prev = await apiGet<{ days: DayNutrition[] }>(
-        `/api/v1/nutrition/logs?from=${yesterday}&to=${yesterday}`
-      );
-      const yDay = prev.days?.[0];
-      const allEntries = yDay ? MEAL_SLOTS.flatMap((slot) => yDay.meals?.[slot] ?? []) : [];
-      if (allEntries.length === 0) {
-        toast("No meals logged yesterday to copy", "info");
-        return;
-      }
-      await apiPost("/api/v1/nutrition/logs", {
-        entries: allEntries.map((e) => ({
-          logged_date: date,
-          meal_slot: e.meal_slot,
-          entry_type: e.entry_type,
-          food_id: e.food_id ?? null,
-          recipe_id: e.recipe_id ?? null,
-          name: e.name,
-          brand: e.brand ?? null,
-          quantity: e.quantity,
-          serving_size: e.serving_size,
-          serving_unit: e.serving_unit,
-          calories_kcal: e.calories_kcal,
-          protein_g: e.protein_g,
-          carbs_g: e.carbs_g,
-          fat_g: e.fat_g,
-          fiber_g: e.fiber_g,
-          sugar_g: e.sugar_g,
-          sodium_mg: e.sodium_mg,
-          notes: e.notes ?? null,
-        })),
-      });
-      await queryClient.invalidateQueries({ queryKey: ["nutrition"] });
-      toast(`Copied ${allEntries.length} item${allEntries.length === 1 ? "" : "s"} from yesterday`, "success");
-    } catch (err) {
-      toast(err instanceof Error ? err.message : "Failed to copy yesterday's meals", "error");
-    } finally {
-      setCopyingYesterday(false);
-    }
-  };
 
   const toggleDayTypeMutation = useMutation({
     mutationFn: (nextType: "training" | "rest") =>
@@ -325,6 +294,14 @@ export function NutritionPage({
   const SECTION_RINGS = day ? (
     <Card className="p-5">
       <MacroRings totals={day.totals} target={day.target} burned={burnedOn(day)} />
+      <button
+        type="button"
+        onClick={() => setNutrientsOpen(true)}
+        className="-mb-2 mt-3 flex min-h-11 w-full cursor-pointer items-center justify-between text-sm text-ink-soft hover:text-ink"
+      >
+        More nutrients
+        <ChevronRight className="h-4 w-4 text-ink-muted" />
+      </button>
     </Card>
   ) : null;
 
@@ -445,7 +422,7 @@ export function NutritionPage({
                 <div>
                   <h3 className="text-sm font-semibold text-ink">{SLOT_LABELS[slot]}</h3>
                   <div className="text-xs font-mono text-ink-muted tabular-nums">
-                    {slotCal} kcal · P {slotPro}g · C {slotCarb}g · F {slotFat}g
+                    {slotCal} kcal · P {slotPro} · C {slotCarb} · F {slotFat}
                   </div>
                 </div>
                 <div className="flex items-center gap-1">
@@ -456,6 +433,13 @@ export function NutritionPage({
                   >
                     <Plus className="w-3.5 h-3.5" /> Add
                   </Button>
+                  <MealMenu
+                    slotName={SLOT_LABELS[slot]}
+                    empty={entries.length === 0}
+                    onCopyHere={() => setCopyPlan({ from: addDaysIsoDate(date, -1), to: date, slot })}
+                    onCopyAway={() => setCopyPlan({ from: date, to: date === today ? addDaysIsoDate(today, 1) : today, slot })}
+                    onSave={() => setMealDraft({ name: "", items: entries.map(fromEntry) })}
+                  />
                 </div>
               </div>
 
@@ -600,12 +584,10 @@ export function NutritionPage({
           <Button
             size="sm"
             variant="secondary"
-            disabled={copyingYesterday}
-            onClick={handleCopyYesterday}
-            title="Copy all meals logged yesterday into today"
+            onClick={() => setCopyPlan({ from: addDaysIsoDate(date, -1), to: date })}
           >
             <Copy className="w-3.5 h-3.5" />
-            {copyingYesterday ? "Copying..." : "Copy Yesterday"}
+            Copy meals
           </Button>
           {day && (day.target_mode === "same" ? (
             <button
@@ -667,6 +649,8 @@ export function NutritionPage({
               {s.id === "water" && SECTION_WATER}
               {s.id === "body" && SECTION_BODY}
               {s.id === "meals" && SECTION_MEALS}
+              {s.id === "trends" && <NutritionTrendsCard />}
+              {s.id === "fasting" && <FastingCard />}
             </HoldToSortItem>
           );
         })}
@@ -940,6 +924,9 @@ export function NutritionPage({
       />
 
       <RecipeBuilderModal open={recipeModalOpen} onOpenChange={setRecipeModalOpen} />
+      <CopyMealsModal plan={copyPlan} onClose={() => setCopyPlan(null)} onCopied={setDate} />
+      <SavedMealModal draft={mealDraft} onClose={() => setMealDraft(null)} />
+      {day && <DayNutrientsModal day={day} open={nutrientsOpen} onOpenChange={setNutrientsOpen} />}
 
       <AiMealParserModal
         open={aiModal.open}

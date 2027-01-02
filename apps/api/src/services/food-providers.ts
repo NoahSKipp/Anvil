@@ -2,7 +2,7 @@ import { and, desc, eq, ilike, isNull, or, sql } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import { foods } from "../db/schema.js";
 import { getConfig } from "../config.js";
-import { FOOD_REGIONS } from "@anvil/shared";
+import { FOOD_REGIONS, scaleNutrients, type NutrientKey, type Nutrients } from "@anvil/shared";
 
 export interface NormalizedExternalFood {
   source: "openfoodfacts" | "usda" | "fatsecret" | "swissfood";
@@ -24,6 +24,7 @@ export interface NormalizedExternalFood {
   ingredientsText?: string | null;
   servingLabel?: string | null;
   category?: string | null;
+  nutrients?: Nutrients | null;
 }
 
 const FETCH_TIMEOUT_MS = 6500;
@@ -60,7 +61,33 @@ function cleanHttpUrl(val: unknown): string | null {
   return /^https?:\/\//i.test(trimmed) ? trimmed : null;
 }
 
-function parseOffProduct(p: Record<string, unknown>, lc?: string): NormalizedExternalFood | null {
+/** Open Food Facts gives all of these in grams. */
+const OFF_NUTRIENTS: Record<NutrientKey, [names: string[], perGram: number]> = {
+  saturated_fat_g: [["saturated-fat"], 1],
+  potassium_mg: [["potassium"], 1e3],
+  calcium_mg: [["calcium"], 1e3],
+  magnesium_mg: [["magnesium"], 1e3],
+  iron_mg: [["iron"], 1e3],
+  zinc_mg: [["zinc"], 1e3],
+  vitamin_a_ug: [["vitamin-a"], 1e6],
+  vitamin_c_mg: [["vitamin-c"], 1e3],
+  vitamin_d_ug: [["vitamin-d"], 1e6],
+  vitamin_b12_ug: [["vitamin-b12"], 1e6],
+  folate_ug: [["vitamin-b9", "folates"], 1e6],
+};
+
+/** Collects what `read` knows; what it does not know stays out. */
+function collect(read: (key: NutrientKey) => unknown): Nutrients | null {
+  const out: Nutrients = {};
+  for (const key of Object.keys(OFF_NUTRIENTS) as NutrientKey[]) {
+    const raw = read(key);
+    const n = typeof raw === "string" ? parseFloat(raw) : raw;
+    if (typeof n === "number" && Number.isFinite(n) && n >= 0) out[key] = n;
+  }
+  return scaleNutrients(out, 1);
+}
+
+export function parseOffProduct(p: Record<string, unknown>, lc?: string): NormalizedExternalFood | null {
   const code = String(p.code ?? p._id ?? "").trim();
   const name = String(
     (lc && p[`product_name_${lc}`]) || p.product_name || p.product_name_en || ""
@@ -68,8 +95,10 @@ function parseOffProduct(p: Record<string, unknown>, lc?: string): NormalizedExt
   if (!code || !name) return null;
 
   const nutriments = (p.nutriments ?? {}) as Record<string, unknown>;
+  // Values per serving say nothing when the size of the serving is not known
   const hasServing =
-    nutriments["energy-kcal_serving"] !== undefined || nutriments["proteins_serving"] !== undefined;
+    num(p.serving_quantity) > 0 &&
+    (nutriments["energy-kcal_serving"] !== undefined || nutriments["proteins_serving"] !== undefined);
   const kcal = hasServing
     ? num(nutriments["energy-kcal_serving"])
     : num(nutriments["energy-kcal_100g"] ?? nutriments["energy-kcal"]);
@@ -83,16 +112,16 @@ function parseOffProduct(p: Record<string, unknown>, lc?: string): NormalizedExt
   const fiber = hasServing ? num(nutriments["fiber_serving"]) : num(nutriments["fiber_100g"]);
   const sugar = hasServing ? num(nutriments["sugars_serving"]) : num(nutriments["sugars_100g"]);
   // OpenFoodFacts reports sodium in grams; convert to mg
-  const sodiumG = hasServing
-    ? num(nutriments["sodium_serving"])
-    : num(nutriments["sodium_100g"]);
+  const sodiumMg = num(Number(nutriments[hasServing ? "sodium_serving" : "sodium_100g"] ?? 0) * 1000);
+  const nutrients = collect((key) => {
+    const [names, perGram] = OFF_NUTRIENTS[key];
+    const raw = names.map((n) => nutriments[`${n}_${hasServing ? "serving" : "100g"}`]).find((v) => v !== undefined && v !== "");
+    return raw === undefined ? undefined : Number(raw) * perGram;
+  });
 
   let servingSize = 100;
   let servingUnit = "g";
-  if (hasServing && p.serving_quantity) {
-    const parsedQty = num(p.serving_quantity);
-    if (parsedQty > 0) servingSize = parsedQty;
-  }
+  if (hasServing) servingSize = num(p.serving_quantity);
 
   const rawGrade = typeof p.nutriscore_grade === "string" ? p.nutriscore_grade.trim().toLowerCase() : "";
   const nutriscoreGrade = /^[a-e]$/.test(rawGrade) ? rawGrade : null;
@@ -116,7 +145,8 @@ function parseOffProduct(p: Record<string, unknown>, lc?: string): NormalizedExt
     fatG: fat,
     fiberG: fiber,
     sugarG: sugar,
-    sodiumMg: Math.round(sodiumG * 1000 * 100) / 100,
+    sodiumMg,
+    nutrients,
     imageUrl:
       cleanHttpUrl(p.image_front_url) ??
       cleanHttpUrl(p.image_url) ??
@@ -194,6 +224,20 @@ export async function lookupOpenFoodFactsBarcode(
   return parseOffProduct({ ...data.product, code: data.product.code ?? clean }, regionInfo(region).lc);
 }
 
+const USDA_NUMBERS: Record<NutrientKey, string[]> = {
+  saturated_fat_g: ["606", "1258"],
+  potassium_mg: ["306", "1092"],
+  calcium_mg: ["301", "1087"],
+  magnesium_mg: ["304", "1090"],
+  iron_mg: ["303", "1089"],
+  zinc_mg: ["309", "1095"],
+  vitamin_a_ug: ["320", "1106"],
+  vitamin_c_mg: ["401", "1162"],
+  vitamin_d_ug: ["328", "1114"],
+  vitamin_b12_ug: ["418", "1178"],
+  folate_ug: ["417", "1177"],
+};
+
 export async function searchUsdaFoods(query: string, keyOverride?: string): Promise<NormalizedExternalFood[]> {
   const apiKey = keyOverride || getConfig().USDA_API_KEY || "DEMO_KEY";
   const url = `https://api.nal.usda.gov/fdc/v1/foods/search?api_key=${encodeURIComponent(
@@ -223,8 +267,11 @@ export async function searchUsdaFoods(query: string, keyOverride?: string): Prom
     };
 
     const gtin = item.gtinUpc ? String(item.gtinUpc).replace(/\D/g, "") : "";
-    const servingSize = num(item.servingSize) > 0 ? num(item.servingSize) : 100;
-    const servingUnit = item.servingSizeUnit ? String(item.servingSizeUnit).toLowerCase() : "g";
+    // USDA gives every value per 100 g or ml, whatever the serving on the package is
+    const unit = ({ g: "g", grm: "g", ml: "ml", mlt: "ml" } as Record<string, string>)[String(item.servingSizeUnit ?? "").toLowerCase()];
+    const servingSize = unit && num(item.servingSize) > 0 ? Math.min(num(item.servingSize), 5000) : 100;
+    const servingUnit = unit ?? "g";
+    const perServing = (nums: string[], name?: string) => num((findNutrient(nums, name) * servingSize) / 100);
 
     results.push({
       source: "usda",
@@ -232,15 +279,19 @@ export async function searchUsdaFoods(query: string, keyOverride?: string): Prom
       barcode: gtin.length >= 6 ? gtin : null,
       name: desc.slice(0, 240),
       brand: item.brandOwner ? String(item.brandOwner).slice(0, 120) : "USDA",
-      servingSize: Math.min(servingSize, 5000),
-      servingUnit: servingUnit.slice(0, 20),
-      caloriesKcal: findNutrient(["208", "1008"], "energy"),
-      proteinG: findNutrient(["203", "1003"], "protein"),
-      carbsG: findNutrient(["205", "1005"], "carbohydrate"),
-      fatG: findNutrient(["204", "1004"], "total lipid"),
-      fiberG: findNutrient(["291", "1079"], "fiber"),
-      sugarG: findNutrient(["269", "2000"], "sugars, total"),
-      sodiumMg: findNutrient(["307", "1093"], "sodium"),
+      servingSize,
+      servingUnit,
+      caloriesKcal: perServing(["208", "1008"], "energy"),
+      proteinG: perServing(["203", "1003"], "protein"),
+      carbsG: perServing(["205", "1005"], "carbohydrate"),
+      fatG: perServing(["204", "1004"], "total lipid"),
+      fiberG: perServing(["291", "1079"], "fiber"),
+      sugarG: perServing(["269", "2000"], "sugars, total"),
+      sodiumMg: perServing(["307", "1093"], "sodium"),
+      nutrients: scaleNutrients(
+        collect((key) => nutrients.find((n) => n.nutrientNumber && USDA_NUMBERS[key].includes(n.nutrientNumber))?.value),
+        servingSize / 100
+      ),
     });
   }
   return results;
@@ -275,6 +326,7 @@ export async function cacheExternalFoods(
         ingredientsText: item.ingredientsText ?? null,
         servingLabel: item.servingLabel ?? null,
         category: item.category ?? null,
+        nutrients: item.nutrients ?? null,
         cachedAt: new Date(),
       })
       .onConflictDoUpdate({
@@ -283,6 +335,9 @@ export async function cacheExternalFoods(
         set: {
           name: item.name,
           brand: item.brand,
+          // Together with the values, which belong to it
+          servingSize: item.servingSize,
+          servingUnit: item.servingUnit,
           caloriesKcal: item.caloriesKcal,
           proteinG: item.proteinG,
           carbsG: item.carbsG,
@@ -295,6 +350,7 @@ export async function cacheExternalFoods(
           ingredientsText: item.ingredientsText ? item.ingredientsText : sql`${foods.ingredientsText}`,
           servingLabel: item.servingLabel ? item.servingLabel : sql`${foods.servingLabel}`,
           category: item.category ? item.category : sql`${foods.category}`,
+          nutrients: item.nutrients ?? sql`${foods.nutrients}`,
           cachedAt: new Date(),
           updatedAt: new Date(),
         },
@@ -416,6 +472,20 @@ export async function searchLocalFoods(
 const SWISS_BASE =
   "https://api.webapp.prod.blv.foodcase-services.com/BLV_WebApp_WS/webresources/BLV-api";
 
+const SWISS_CODES: Record<NutrientKey, string> = {
+  saturated_fat_g: "FASAT",
+  potassium_mg: "K",
+  calcium_mg: "CA",
+  magnesium_mg: "MG",
+  iron_mg: "FE",
+  zinc_mg: "ZN",
+  vitamin_a_ug: "VITA",
+  vitamin_c_mg: "VITC",
+  vitamin_d_ug: "VITD",
+  vitamin_b12_ug: "VITB12",
+  folate_ug: "FOL",
+};
+
 export async function searchSwissFoods(query: string, lc = "de"): Promise<NormalizedExternalFood[]> {
   const lang = ["en", "de", "fr", "it"].includes(lc) ? lc : "en";
   const list = (await fetchJsonWithTimeout(
@@ -457,6 +527,7 @@ export async function searchSwissFoods(query: string, lc = "de"): Promise<Normal
         fiberG: num(pick("FIBT")),
         sugarG: num(pick("SUGAR")),
         sodiumMg: num(pick("NA")),
+        nutrients: collect((key) => byCode.get(SWISS_CODES[key])),
         category: "Swiss Food DB",
       };
       return food;

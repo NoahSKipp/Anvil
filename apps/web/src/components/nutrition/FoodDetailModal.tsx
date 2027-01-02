@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, Pencil, Plus, Star, Utensils } from "lucide-react";
-import { todayIsoDate, type MealSlot } from "@anvil/shared";
+import { saltG, scaleNutrients, todayIsoDate, type MealSlot } from "@anvil/shared";
 import { dayNote } from "../../lib/viewed-day";
 import { forPortion, labelAmount, saveFood } from "../../lib/portion";
 import { DayPicker } from "./DayPicker";
+import { NutrientList } from "./NutrientList";
 import { PortionSize } from "./PortionSize";
 import { apiGet, apiPost, apiPut } from "../../lib/api";
 import { maybeAutoWriteNutrition } from "../../lib/health-connect";
@@ -167,6 +168,7 @@ export function FoodDetailModal({
   const fib = food ? Math.round(food.fiber_g * mult * 10) / 10 : 0;
   const sug = food ? Math.round(food.sugar_g * mult * 10) / 10 : 0;
   const sod = food ? Math.round(food.sodium_mg * mult) : 0;
+  const nutrients = scaleNutrients(food?.nutrients, mult);
 
   const macroTotalKcal = Math.max(1, pro * 4 + carb * 4 + fat * 9);
   const proPct = Math.round(((pro * 4) / macroTotalKcal) * 100);
@@ -473,10 +475,11 @@ export function FoodDetailModal({
                 <div className="font-mono text-xs font-semibold text-warning tabular-nums">{sug}g</div>
               </div>
               <div className="rounded-lg bg-surface/70 px-2 py-2">
-                <div className="text-xs text-ink-faint">Sodium</div>
-                <div className="font-mono text-xs font-semibold text-ink-soft tabular-nums">{sod}mg</div>
+                <div className="text-xs text-ink-faint">Salt</div>
+                <div className="font-mono text-xs font-semibold text-ink-soft tabular-nums">{saltG(sod)}g</div>
               </div>
             </div>
+            <NutrientList nutrients={nutrients} />
           </div>
 
           {/* Expandable Ingredients */}
